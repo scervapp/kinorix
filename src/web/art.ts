@@ -1,0 +1,65 @@
+// @ts-nocheck
+// Layered 2D creature art. Today each layer is vector art (body, pattern, tail, wings, horns, crest,
+// breath, battle scars, care state). When the matching-pose Flow cutouts are ready, list them in CUTOUTS
+// and they replace the vector body layer while the gene and state layers keep drawing on top.
+import { SP } from '../game/data';
+import { expr, eggPct } from '../game/engine';
+
+/** e.g. CUTOUTS['ember:0'] = '/art/ember-hatchling.webp' (transparent PNG/WebP, 200x200 box, same pose). */
+export const CUTOUTS: Record<string, string> = {};
+
+export function petSvg(sp,stage,branch,st){
+  const P=SP[sp],[b,d,l]=branch==='wild'?P.w:P.c,s=stage>=2?1.3:stage?1.15:1,ink='#2a1a2e';
+  let g=`${stage>=2?`<ellipse cx="100" cy="120" rx="92" ry="80" fill="${l}" opacity=".35"/><ellipse cx="100" cy="120" rx="76" ry="66" fill="#fff" opacity=".18"/>`:''}<ellipse cx="100" cy="183" rx="${52*s}" ry="9" fill="#000" opacity=".16"/><g transform="translate(100 180) scale(${s}) translate(-100 -180)">`;
+  const G=st.g,tail=G?G.tail:{ember:'fluffy',pud:'fin',moss:'none',air:'fluffy'}[sp],zf=(c,z)=>`transform="translate(${c}) scale(${z}) translate(${c.split(' ').map(v=>-v).join(' ')})"`;
+  if(G&&G.wingsZ&&G.wings!=='none'){const z=G.wingsZ,w=G.wings==='nubs'?`<ellipse cx="146" cy="108" rx="12" ry="7" fill="${d}"/>`:G.wings==='feathered'?`<path d="M132 112C160 62 198 72 192 92C200 100 190 110 182 112C190 120 176 128 162 126C168 132 150 134 138 126Z" fill="${l}" stroke="${d}" stroke-width="2"/><path d="M146 112C160 96 174 90 186 92M146 118C162 110 172 110 180 112" stroke="${d}" stroke-width="2" fill="none"/>`:`<path d="M134 112L182 66L178 96L198 98L176 114L186 128L140 126Z" fill="${d}" opacity=".9"/><path d="M134 112L182 66M140 118L198 98M140 124L186 128" stroke="${b}" stroke-width="2"/>`;
+    g+=`<g ${zf('134 115',z)}>${w}</g><g transform="translate(200 0) scale(-1 1)"><g ${zf('134 115',z)}>${w}</g></g>`}
+  if(tail==='fluffy')g+=`<path d="M138 152C186 152 194 96 166 78C174 110 160 128 134 132Z" fill="${b}"/><path d="M166 78C175 92 175 106 170 114C163 102 161 90 166 78Z" fill="${l}"/>`;
+  if(tail==='fin')g+=`<path d="M140 152C168 152 178 130 188 118C184 142 176 162 144 166Z" fill="${d}"/>`;
+  if(tail==='spiked')g+=`<path d="M138 152L160 142L158 128L170 134L174 118L182 128L194 112L188 142L146 162Z" fill="${d}"/>`;
+  if(tail==='whip')g+=`<path d="M140 154C176 164 178 124 194 112" stroke="${d}" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M188 106L202 104L196 118Z" fill="${d}"/>`;
+  if(branch==='fierce')g+=`<path d="M64 120L70 92L82 112L92 84L104 110L116 84L124 112L136 92L138 122Z" fill="${d}"/>`;
+  if(sp==='air')g+=`<path d="M62 114C36 124 28 156 58 170L70 150Z" fill="${l}" stroke="${d}" stroke-width="2"/><path d="M138 114C164 124 172 156 142 170L130 150Z" fill="${l}" stroke="${d}" stroke-width="2"/>`;
+  g+=`<ellipse cx="100" cy="136" rx="50" ry="42" fill="${b}"/><ellipse cx="100" cy="156" rx="44" ry="20" fill="${d}" opacity=".22"/><ellipse cx="84" cy="112" rx="18" ry="7" fill="#fff" opacity=".22"/>${G&&G.patternZ&&G.pattern!=='plain'?`<g opacity="${(.55*G.patternZ).toFixed(2)}">${G.pattern==='spots'?[[70,125,6],[128,120,5],[80,152,4],[124,150,6],[112,106,4],[60,140,3]].map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${d}"/>`).join(''):G.pattern==='stripes'?`<path d="M66 116q7 14 0 30M80 102q7 18 0 40M120 102q-7 18 0 40M134 116q-7 14 0 30" stroke="${d}" stroke-width="5" fill="none" stroke-linecap="round"/>`:[110,124,138,152].map(y=>[60,72,84,96,108,120,132].filter(x=>Math.hypot((x+6-100)/50,(y-136)/42)<.95).map(x=>`<path d="M${x} ${y}a6 6 0 0 0 12 0" stroke="${d}" stroke-width="2.5" fill="none"/>`).join('')).join('')}</g>`:''}<ellipse cx="100" cy="146" rx="28" ry="24" fill="${l}"/><ellipse cx="78" cy="176" rx="14" ry="7" fill="${d}"/><ellipse cx="122" cy="176" rx="14" ry="7" fill="${d}"/>`;
+  if(sp==='air')g+=`<path d="M70 66L58 30L92 54Z" fill="${d}"/><path d="M130 66L142 30L108 54Z" fill="${d}"/><path d="M72 58L66 40L86 54Z" fill="${l}"/><path d="M128 58L134 40L114 54Z" fill="${l}"/>`;
+  if(sp==='ember')g+=`<path d="M66 72L62 28L95 56Z" fill="${b}"/><path d="M134 72L138 28L105 56Z" fill="${b}"/><path d="M70 64L68 40L87 57Z" fill="${l}"/><path d="M130 64L132 40L113 57Z" fill="${l}"/>`;
+  if(G&&G.hornsZ&&G.horns!=='none'){const h=G.horns==='nubs'?`<path d="M80 58L84 38L92 54Z" fill="#efe3c8" stroke="${d}" stroke-width="1.5"/>`:G.horns==='curved'?`<path d="M84 56C70 34 46 44 56 62C62 70 72 64 68 58" stroke="#e6d7b5" stroke-width="9" fill="none" stroke-linecap="round"/>`:`<path d="M86 54L78 26M81 40L66 32M79 31L86 20M72 35L64 24" stroke="#b88a55" stroke-width="5" fill="none" stroke-linecap="round"/>`;
+    g+=`<g ${zf('100 56',G.hornsZ)}>${h}<g transform="translate(200 0) scale(-1 1)">${h}</g></g>`}
+  g+=`<circle cx="100" cy="88" r="40" fill="${b}"/><ellipse cx="86" cy="64" rx="14" ry="6" fill="#fff" opacity=".28"/>`;
+  if(sp==='air')g+=`<path d="M100 48V70" stroke="${d}" stroke-width="5" stroke-linecap="round"/><path d="M100 76C90 66 68 68 66 88C64 106 84 112 100 104C116 112 136 106 134 88C132 68 110 66 100 76Z" fill="${l}" opacity=".85"/><path d="M96 97h8l-4 5Z" fill="#e9a84a"/>`;
+  if(G&&G.patternZ&&G.pattern==='stripes')g+=`<path d="M88 50q4 8 0 14M100 48v16M112 50q-4 8 0 14" stroke="${d}" stroke-width="4" fill="none" stroke-linecap="round" opacity="${(.55*G.patternZ).toFixed(2)}"/>`;
+  if(G&&G.patternZ&&G.pattern==='spots')g+=`<g fill="${d}" opacity="${(.5*G.patternZ).toFixed(2)}"><circle cx="72" cy="78" r="4"/><circle cx="126" cy="72" r="3.5"/></g>`;
+  if(G&&G.crestZ&&G.crest==='crest')g+=`<g ${zf('100 50',G.crestZ)}><path d="M84 54l4-14 5 11 7-17 7 17 5-11 4 14Z" fill="${d}"/></g>`;
+  if(sp==='pud')g+=`<ellipse cx="62" cy="92" rx="11" ry="24" transform="rotate(18 62 92)" fill="${d}"/><ellipse cx="138" cy="92" rx="11" ry="24" transform="rotate(-18 138 92)" fill="${d}"/>`;
+  if(sp==='moss')g+=`<path d="M100 50C100 40 101 34 103 28" stroke="${d}" stroke-width="4" fill="none"/><path d="M103 30C112 14 132 18 128 26C120 34 108 34 103 30Z" fill="${b}" stroke="${d}" stroke-width="2"/><path d="M101 32C90 18 74 24 78 30C84 36 96 36 101 32Z" fill="${l}" stroke="${d}" stroke-width="2"/>`;
+  if(branch==='wild')g+=`<path d="M78 56l5-12 5 9 6-13 5 11 6-12 5 10 6-10 4 12Z" fill="${b}"/><path d="M114 68l12 14" stroke="${d}" stroke-width="3" stroke-linecap="round"/>`;
+  if(branch==='gentle')g+=[0,1,2,3,4].map(i=>`<circle cx="${76+i*12}" cy="${54-[0,3,5,3,0][i]}" r="5.5" fill="${['#ffc83d','#ff8fb1','#ffffff'][i%3]}" stroke="${d}" stroke-width="1"/>`).join('');
+  const sw=`stroke="${ink}" stroke-width="4" fill="none" stroke-linecap="round"`;
+  if(st.dead)g+=`<path d="M78 82l12 12M90 82l-12 12M110 82l12 12M122 82l-12 12" ${sw}/>`;
+  else if(st.energy<8)g+=`<path d="M76 90q8 6 16 0M108 90q8 6 16 0" ${sw}/>`;
+  else if(st.mood>65)g+=`<path d="M76 92q8-10 16 0M108 92q8-10 16 0" ${sw}/>`;
+  else g+=`<circle cx="84" cy="89" r="7" fill="${ink}"/><circle cx="116" cy="89" r="7" fill="${ink}"/><circle cx="86.5" cy="86" r="2.4" fill="#fff"/><circle cx="118.5" cy="86" r="2.4" fill="#fff"/>`;
+  if(!st.dead&&branch==='fierce')g+=`<path d="M74 74l17 6M126 74l-17 6" ${sw}/>`;
+  else if(!st.dead&&st.mood<30)g+=`<path d="M76 79l14-5M124 79l-14-5" ${sw}/>`;
+  g+=st.mood>45&&!st.dead?`<path d="M92 104q8 8 16 0" ${sw}/>`:`<path d="M92 109q8-7 16 0" ${sw}/>`;
+  g+=`<ellipse cx="71" cy="103" rx="7" ry="4" fill="#ff7a8a" opacity=".45"/><ellipse cx="129" cy="103" rx="7" ry="4" fill="#ff7a8a" opacity=".45"/>`;
+  if(G&&G.breathZ&&G.breath!=='none'&&!st.dead&&st.mood>45){const c={fire:['#ff7a1a','#ffd23d'],frost:['#bfe8ff','#ffffff'],spore:['#9bd36a','#d8f2a8'],bubble:['#9ad9ff','#e8f7ff']}[G.breath];g+=`<g opacity="${(.5+.5*G.breathZ).toFixed(2)}"><circle cx="122" cy="106" r="5" fill="${c[0]}"/><circle cx="132" cy="102" r="4" fill="${c[1]}" stroke="${c[0]}"/><circle cx="140" cy="97" r="3" fill="${c[0]}"/></g>`}
+  if(st.clean<30)g+=`<ellipse cx="80" cy="140" rx="7" ry="4" fill="#6b4a2b" opacity=".5"/><ellipse cx="122" cy="128" rx="5" ry="3" fill="#6b4a2b" opacity=".5"/><ellipse cx="108" cy="160" rx="6" ry="3" fill="#6b4a2b" opacity=".5"/>`;
+  if(st.health<40&&!st.dead)g+=`<path d="M142 60q7 11 0 15q-7-4 0-15Z" fill="#7fd0ff" stroke="#2a6fa8" stroke-width="1.5"/>`;
+  if(st.scars){g+=`<path d="M118 120l10 14M122 118l10 14" stroke="#7a2a2a" stroke-width="2.5" stroke-linecap="round" opacity=".7"/>`;if(st.scars>2)g+=`<path d="M72 70l8 10" stroke="#7a2a2a" stroke-width="2.5" stroke-linecap="round" opacity=".7"/>`}
+  if(st.wounds)g+=`<rect x="58" y="130" width="22" height="9" rx="3" transform="rotate(-20 69 134)" fill="#f4ecdf" stroke="#b9a58a"/>`;
+  const cut=CUTOUTS[sp+':'+stage];
+  if(cut)g=g.replace(/<ellipse cx="100" cy="136" rx="50"[\s\S]*?<circle cx="100" cy="88" r="40" fill="[^"]+"\/>/,`<image href="${cut}" x="40" y="40" width="120" height="140"/>`);
+  return g+'</g>';
+}
+export function eggSvg(e){
+  const p=eggPct(e),x=expr(e.genes,15),[b,d,l]=SP[e.sp].c,shell=p>=.33?l:'#fff6e6';
+  return `<svg viewBox="0 0 60 70" width="48" height="56" aria-hidden="true"><ellipse cx="30" cy="66" rx="18" ry="3" fill="#000" opacity=".15"/><path d="M30 4C46 4 54 32 54 44C54 58 43 66 30 66S6 58 6 44C6 32 14 4 30 4Z" fill="${shell}" stroke="${p>=.33?d:'#36194a'}" stroke-width="2.5"/>${p>=.66&&x.pattern==='spots'?`<g fill="${d}" opacity=".45"><circle cx="22" cy="30" r="4"/><circle cx="38" cy="42" r="5"/><circle cx="24" cy="52" r="3"/></g>`:''}${p>=.66&&x.pattern==='stripes'?`<path d="M12 36q18-8 36 0M10 48q20-8 40 0" stroke="${d}" stroke-width="3" fill="none" opacity=".45"/>`:''}${p>=.66&&x.pattern==='scales'?`<path d="M16 40a5 5 0 0 0 10 0M26 40a5 5 0 0 0 10 0M36 40a5 5 0 0 0 10 0" stroke="${d}" stroke-width="2" fill="none" opacity=".5"/>`:''}${p>=.9?`<path d="M14 30l8 6 6-8 6 9 7-6 6 5" stroke="#36194a" stroke-width="2" fill="none"/>`:''}</svg>`;
+}
+const RCOL={hollow:['#7fbf6a','#4f9a46','#3f7f3a'],coast:['#e9d9a6','#7cc4d8','#e3cf95'],bad:['#e0a070','#b8643a','#9a4f2e'],cliffs:['#eef3fb','#c9d6ec','#b3c3dd']};
+export function backdrop(reg){
+  const h=new Date().getHours(),night=h<6||h>=20,rc=!night&&RCOL[reg];
+  const sky=night?['#1d1640','#4a3b7a']:['#8fd3f4','#e4f6fb'],hill1=rc?rc[0]:night?'#3c5a52':'#9fd58a',hill2=rc?rc[1]:night?'#2d4a3a':'#6dbb5a',gr=rc?rc[2]:night?'#25402f':'#5aa84a';
+  let tufts='';let s=7;for(let i=0;i<26;i++){s=s*16807%2147483647;const x=(s%400),y=232+(s%24);tufts+=`<path d="M${x} ${y}l3-9 3 9M${x+4} ${y}l4-7" stroke="${night?'#3f6a4a':'#4a9440'}" stroke-width="2" fill="none"/>`}
+  return `<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs><rect width="400" height="260" fill="url(#sk)"/>${night?'<circle cx="330" cy="46" r="18" fill="#f4efd0"/><circle cx="338" cy="40" r="16" fill="'+sky[0]+'"/>':'<circle cx="330" cy="50" r="22" fill="#ffe38a"/><circle cx="330" cy="50" r="32" fill="#ffe38a" opacity=".25"/>'}<path d="M0 190C60 150 120 160 180 180S300 150 400 170V260H0Z" fill="${hill1}"/><path d="M0 214C80 196 160 206 240 212S350 196 400 204V260H0Z" fill="${hill2}"/><rect y="226" width="400" height="34" fill="${gr}"/>${tufts}`;
+}

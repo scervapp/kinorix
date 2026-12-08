@@ -1,5 +1,6 @@
 // Kinorix game server. The browser sends intents; this server runs the rules and owns all state.
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import './env.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
