@@ -1,0 +1,194 @@
+// Kinorix game server. The browser sends intents; this server runs the rules and owns all state.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createClient } from '@supabase/supabase-js';
+import { Game, freshState, clientView, publicPet, allPets, epitaphPrompt, type Ctx } from '../game/engine.js';
+import { WEEK, BREED_LVL } from '../game/data.js';
+import { SupabaseStore, MemoryStore, type Store, type PubPet } from './store.js';
+import { petReply, aiEnabled } from './ai.js';
+
+const PORT = +(process.env.PORT || 8787);
+const SUPABASE_URL = process.env.SUPABASE_URL || '';
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const DEV = !SUPABASE_URL || !SERVICE_KEY;
+const TEST_TOOLS = process.env.ALLOW_TEST_TOOLS === '1' || DEV;
+const WEB_DIR = path.resolve(process.env.WEB_DIR || 'dist/web');
+
+const store: Store = DEV ? new MemoryStore() : new SupabaseStore(SUPABASE_URL, SERVICE_KEY);
+const authClient = DEV ? null : createClient(SUPABASE_URL, SUPABASE_ANON_KEY || SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+
+/* ---------- auth ---------- */
+const tokenCache = new Map<string, { uid: string; exp: number }>();
+async function userFrom(req: http.IncomingMessage): Promise<string | null> {
+  const h = req.headers.authorization || '';
+  const tok = h.startsWith('Bearer ') ? h.slice(7) : '';
+  if (!tok) return null;
+  if (DEV) return /^dev:[\w-]{4,64}$/.test(tok) ? tok.slice(4) : null;
+  const c = tokenCache.get(tok);
+  if (c && c.exp > Date.now()) return c.uid;
+  const { data, error } = await authClient!.auth.getUser(tok);
+  if (error || !data.user) return null;
+  tokenCache.set(tok, { uid: data.user.id, exp: Date.now() + 5 * 60000 });
+  if (tokenCache.size > 5000) tokenCache.clear();
+  return data.user.id;
+}
+
+/* ---------- per-player lock and rate limit ---------- */
+const locks = new Map<string, Promise<unknown>>();
+function withLock<T>(uid: string, fn: () => Promise<T>): Promise<T> {
+  const prev = locks.get(uid) || Promise.resolve();
+  const next = prev.catch(() => {}).then(fn);
+  locks.set(uid, next);
+  next.finally(() => { if (locks.get(uid) === next) locks.delete(uid); }).catch(() => {});
+  return next;
+}
+const buckets = new Map<string, { n: number; t: number }>();
+function limited(key: string, perSec: number, burst: number) {
+  const now = Date.now(), b = buckets.get(key) || { n: burst, t: now };
+  b.n = Math.min(burst, b.n + ((now - b.t) / 1000) * perSec); b.t = now;
+  if (b.n < 1) { buckets.set(key, b); return true; }
+  b.n -= 1; buckets.set(key, b); return false;
+}
+
+/* ---------- pantry total, cached briefly ---------- */
+let pantryCache = { week: -1, total: 0, at: 0 };
+async function pantryTotal(week: number) {
+  if (pantryCache.week === week && Date.now() - pantryCache.at < 20000) return pantryCache.total;
+  const total = await store.pantryTotal(week); pantryCache = { week, total, at: Date.now() }; return total;
+}
+const toOffer = (r: PubPet) => ({ ...r.snapshot, ownerId: r.owner_id, owner: r.owner_name || 'A player' });
+
+/* ---------- the core: load, run, save ---------- */
+interface RunOut { game: Game; version: number }
+async function run(uid: string, fn: (g: Game) => Promise<void> | void, need: { studs?: boolean; defenders?: boolean } = {}): Promise<RunOut> {
+  return withLock(uid, async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const loaded = (await store.load(uid)) || (await store.create(uid, freshState()));
+      const S = loaded.state;
+      const week = Math.floor(Date.now() / WEEK);
+      const ctx: Ctx = { now: Date.now(), testTools: TEST_TOOLS, pantryTotal: await pantryTotal(week) };
+      if (need.studs) ctx.studs = (await store.studs(uid, 12)).filter(r => r.lvl >= BREED_LVL).sort(() => Math.random() - 0.5).slice(0, 4).map(toOffer);
+      if (need.defenders && S.pet) ctx.defenders = (await store.defenders(uid, S.pet.lvl, 20)).map(toOffer);
+      const g = new Game(S, ctx);
+      const coins0 = S.coins;
+
+      // Apply messages from other players (arena results, stud fees).
+      const inbox = await store.inboxAfter(uid, S.inboxMax || 0);
+      if (inbox.length) { g.advance(); g.applyInbox(inbox); S.inboxMax = inbox[inbox.length - 1].id; }
+      const coins1 = S.coins;
+
+      await fn(g);
+      S.act = g.now;
+
+      // Epitaphs for pets that died during this action.
+      for (const { grave, why } of g.epitaphs) {
+        const r = await petReply('You write short, heartfelt gravestone epitaphs for pets in a game. Plain text.', epitaphPrompt(grave, why), 8000);
+        if (r.text) grave.epitaph = r.text.slice(0, 300);
+      }
+
+      const snapDue = !S.snapAt || g.now - S.snapAt > 3600e3;
+      if (snapDue) S.snapAt = g.now;
+      const ok = await store.save(uid, S, loaded.version);
+      if (!ok) continue; // someone else saved first; redo on fresh state
+
+      // Side effects after a successful save. Failures here are logged, not fatal.
+      const side = async () => {
+        if (coins1 !== coins0) await store.ledger([{ user_id: uid, delta: coins1 - coins0, balance: coins1, reason: 'inbox' }]);
+        if (S.coins !== coins1) await store.ledger([{ user_id: uid, delta: S.coins - coins1, balance: S.coins, reason: fn.name || 'action' }]);
+        if (g.events.length) await store.logEvents(g.events.map(e => ({ user_id: uid, pet_id: e.petId ?? null, type: e.type, data: e.data ?? {} })));
+        if (g.inbox.length) await store.sendInbox(g.inbox);
+        if (g.pantryAdd) { await store.pantryAdd(week, g.pantryAdd); pantryCache.at = 0; }
+        await store.publishPets(uid, allPets(S).map(p => ({ pet_id: p.id, owner_id: uid, owner_name: S.name || 'A player', lvl: p.lvl, sp: p.sp, stud: !!p.stud && p.status === 'alive', alive: p.status === 'alive' && p.lvl >= 3, snapshot: publicPet(p) })));
+        if (snapDue) await store.snapshot(uid, S, loaded.version + 1);
+      };
+      await side().catch(e => console.error('[side effects]', uid, e.message));
+      return { game: g, version: loaded.version + 1 };
+    }
+    throw new Error('busy, try again');
+  });
+}
+
+/* ---------- http helpers ---------- */
+function send(res: http.ServerResponse, code: number, body: any, headers: Record<string, string> = {}) {
+  const s = typeof body === 'string' ? body : JSON.stringify(body);
+  res.writeHead(code, { 'content-type': typeof body === 'string' ? 'text/plain' : 'application/json', 'cache-control': 'no-store', ...headers });
+  res.end(s);
+}
+async function readJson(req: http.IncomingMessage): Promise<any> {
+  let n = 0; const chunks: Buffer[] = [];
+  for await (const c of req) { n += c.length; if (n > 16384) throw new Error('too large'); chunks.push(c as Buffer); }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { return {}; }
+}
+const reply = (o: RunOut, extra: any = {}) => ({ state: clientView(o.game.S), msg: o.game.msg, msgMs: o.game.msgMs, pantryTotal: o.game.ctotal(), now: o.game.now, ...extra });
+
+const ACTIONS = new Set(['move', 'home', 'forfeit', 'setup', 'tz', 'rename', 'hatch', 'again', 'switch', 'daily', 'starter', 'warm', 'hatchEgg', 'claimQ', 'claimC', 'buy', 'breed', 'search', 'feed', 'water', 'play', 'clean', 'train', 'spar', 'fight', 'arena', 'forage', 'breedopen', 'stud', 'honor', 'tpl', 'tcoin', 'tlvl', 'fast']);
+
+/* ---------- static files ---------- */
+const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.txt': 'text/plain' };
+function serveStatic(req: http.IncomingMessage, res: http.ServerResponse) {
+  const u = decodeURIComponent((req.url || '/').split('?')[0]);
+  let f = path.join(WEB_DIR, path.normalize(u).replace(/^(\.\.[/\\])+/, ''));
+  if (!f.startsWith(WEB_DIR)) return send(res, 403, 'forbidden');
+  if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(WEB_DIR, u.endsWith('.html') ? u : 'index.html');
+  if (!fs.existsSync(f)) return send(res, 404, 'Build the web client first: npm run build');
+  const ext = path.extname(f);
+  res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': u.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' });
+  fs.createReadStream(f).pipe(res);
+}
+
+/* ---------- routes ---------- */
+const server = http.createServer(async (req, res) => {
+  const url = (req.url || '/').split('?')[0];
+  try {
+    if (!url.startsWith('/api/')) return serveStatic(req, res);
+    if (url === '/api/health') return send(res, 200, { ok: true, store: store.kind, ai: aiEnabled() });
+    if (url === '/api/config') return send(res, 200, { dev: DEV, testTools: TEST_TOOLS, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY, ai: aiEnabled() });
+
+    const uid = await userFrom(req);
+    if (!uid) return send(res, 401, { error: 'Sign in first.' });
+    if (limited(uid, 6, 20)) return send(res, 429, { error: 'Slow down a little.' });
+
+    if (url === '/api/state' && req.method === 'GET') {
+      const o = await run(uid, function state(g) { g.advance(); });
+      return send(res, 200, reply(o));
+    }
+    if (url === '/api/act' && req.method === 'POST') {
+      const body = await readJson(req);
+      const k = String(body.k || '');
+      if (!ACTIONS.has(k)) return send(res, 400, { error: 'Unknown action.' });
+      const named = { [k]: (g: Game) => {
+        if (k !== 'setup' && !g.S.ageOk) return void g.say('Finish sign-up first.');
+        g.act(k, body.a || {});
+      } }[k];
+      const o = await run(uid, named, { studs: k === 'breedopen', defenders: k === 'arena' });
+      return send(res, 200, reply(o));
+    }
+    if (url === '/api/chat' && req.method === 'POST') {
+      if (limited('chat:' + uid, 0.5, 3)) return send(res, 429, { error: 'Your pet needs a second to think.' });
+      const body = await readJson(req);
+      // Two short locked steps around the AI call so the player isn't blocked while it thinks.
+      let begin: ReturnType<Game['chatBegin']> = { ok: false };
+      let o = await run(uid, function chat(g) { if (!g.S.ageOk) return; begin = g.chatBegin(body.text); });
+      if (begin.ok && begin.prompt) {
+        const r = await petReply(begin.system!, begin.prompt);
+        o = await run(uid, function chatReply(g) {
+          g.advance(); g.chatEnd(r.text);
+          g.ev('ai_chat', g.S.pet, { ok: !!r.text, ms: r.ms, in: r.usage?.input ?? 0, out: r.usage?.output ?? 0 });
+        });
+      }
+      return send(res, 200, reply(o, { capped: !!(begin as any).capped }));
+    }
+    return send(res, 404, { error: 'Not found.' });
+  } catch (e) {
+    console.error('[error]', url, (e as Error).message);
+    if (!res.headersSent) send(res, 500, { error: 'Something went wrong. Try again.' });
+  }
+});
+
+server.listen(PORT, () => {
+  console.log(`Kinorix server on http://localhost:${PORT}  store=${store.kind}  ai=${aiEnabled() ? 'on' : 'off (set ANTHROPIC_API_KEY)'}  testTools=${TEST_TOOLS}`);
+  if (DEV) console.log('DEV mode: no Supabase keys set, using .data/dev-db.json and dev sign-in.');
+});

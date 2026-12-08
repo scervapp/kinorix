@@ -1,0 +1,111 @@
+// Persistence. SupabaseStore is production; MemoryStore lets the game run locally with no setup.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import fs from 'node:fs';
+import path from 'node:path';
+
+export interface Loaded { state: any; version: number }
+export interface PubPet { pet_id: string; owner_id: string; owner_name: string; lvl: number; sp: string; stud: boolean; alive: boolean; snapshot: any; updated_at?: string }
+export interface InboxItem { id: number; user_id: string; kind: string; data: any; created_at?: string }
+
+export interface Store {
+  kind: string;
+  load(uid: string): Promise<Loaded | null>;
+  create(uid: string, state: any): Promise<Loaded>;
+  /** Saves only if the stored version still equals `version`. Returns false on a conflict. */
+  save(uid: string, state: any, version: number): Promise<boolean>;
+  inboxAfter(uid: string, afterId: number): Promise<InboxItem[]>;
+  sendInbox(items: { userId: string; kind: string; data: any }[]): Promise<void>;
+  pantryTotal(week: number): Promise<number>;
+  pantryAdd(week: number, n: number): Promise<void>;
+  publishPets(uid: string, rows: PubPet[]): Promise<void>;
+  defenders(uid: string, lvl: number, limit: number): Promise<PubPet[]>;
+  studs(uid: string, limit: number): Promise<PubPet[]>;
+  logEvents(rows: { user_id: string; pet_id: string | null; type: string; data: any }[]): Promise<void>;
+  ledger(rows: { user_id: string; delta: number; balance: number; reason: string }[]): Promise<void>;
+  snapshot(uid: string, state: any, version: number): Promise<void>;
+}
+
+/* ---------------- Supabase ---------------- */
+export class SupabaseStore implements Store {
+  kind = 'supabase';
+  db: SupabaseClient;
+  constructor(url: string, serviceKey: string) {
+    this.db = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  }
+  private ok<T>(r: { data: T; error: any }, what: string): T { if (r.error) throw new Error(`${what}: ${r.error.message}`); return r.data; }
+  async load(uid: string) {
+    const r = await this.db.from('player_state').select('state, version').eq('user_id', uid).maybeSingle();
+    const d = this.ok(r, 'load') as any;
+    return d ? { state: d.state, version: d.version } : null;
+  }
+  async create(uid: string, state: any) {
+    const r = await this.db.from('player_state').insert({ user_id: uid, state, version: 1 }).select('state, version').single();
+    if (r.error) { const again = await this.load(uid); if (again) return again; throw new Error('create: ' + r.error.message); }
+    return { state: r.data.state, version: r.data.version };
+  }
+  async save(uid: string, state: any, version: number) {
+    const r = await this.db.from('player_state').update({ state, version: version + 1, display_name: state.name ?? null, updated_at: new Date().toISOString() }).eq('user_id', uid).eq('version', version).select('version');
+    const d = this.ok(r, 'save') as any[];
+    return d.length === 1;
+  }
+  async inboxAfter(uid: string, afterId: number) {
+    const r = await this.db.from('inbox').select('id, user_id, kind, data, created_at').eq('user_id', uid).gt('id', afterId).order('id').limit(100);
+    return this.ok(r, 'inbox') as InboxItem[];
+  }
+  async sendInbox(items: { userId: string; kind: string; data: any }[]) {
+    if (!items.length) return;
+    this.ok(await this.db.from('inbox').insert(items.map(i => ({ user_id: i.userId, kind: i.kind, data: i.data }))), 'sendInbox');
+  }
+  async pantryTotal(week: number) {
+    const r = await this.db.from('pantry').select('total').eq('week', week).maybeSingle();
+    return (this.ok(r, 'pantry') as any)?.total ?? 0;
+  }
+  async pantryAdd(week: number, n: number) { if (n > 0) this.ok(await this.db.rpc('pantry_add', { w: week, n }), 'pantryAdd'); }
+  async publishPets(uid: string, rows: PubPet[]) {
+    if (rows.length) this.ok(await this.db.from('public_pets').upsert(rows.map(r => ({ ...r, updated_at: new Date().toISOString() }))), 'publishPets');
+  }
+  async defenders(uid: string, lvl: number, limit: number) {
+    const r = await this.db.from('public_pets').select('*').eq('alive', true).neq('owner_id', uid).gte('lvl', Math.max(1, lvl - 3)).lte('lvl', lvl + 3).order('updated_at', { ascending: false }).limit(limit);
+    return this.ok(r, 'defenders') as PubPet[];
+  }
+  async studs(uid: string, limit: number) {
+    const r = await this.db.from('public_pets').select('*').eq('alive', true).eq('stud', true).neq('owner_id', uid).order('updated_at', { ascending: false }).limit(limit);
+    return this.ok(r, 'studs') as PubPet[];
+  }
+  async logEvents(rows: any[]) { if (rows.length) this.ok(await this.db.from('event_log').insert(rows), 'events'); }
+  async ledger(rows: any[]) { if (rows.length) this.ok(await this.db.from('coin_ledger').insert(rows), 'ledger'); }
+  async snapshot(uid: string, state: any, version: number) { this.ok(await this.db.from('state_history').insert({ user_id: uid, state, version }), 'snapshot'); }
+}
+
+/* ---------------- Memory (local dev; saved to .data/dev-db.json) ---------------- */
+export class MemoryStore implements Store {
+  kind = 'memory';
+  file: string;
+  d: { players: Record<string, Loaded>; inbox: InboxItem[]; pantry: Record<string, number>; pets: Record<string, PubPet>; events: any[]; ledger: any[]; history: any[]; seq: number };
+  constructor(file = path.resolve('.data/dev-db.json')) {
+    this.file = file;
+    try { this.d = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { this.d = { players: {}, inbox: [], pantry: {}, pets: {}, events: [], ledger: [], history: [], seq: 0 }; }
+  }
+  private flushT: any = null;
+  private flush() {
+    if (this.flushT) return;
+    this.flushT = setTimeout(() => { this.flushT = null; fs.mkdirSync(path.dirname(this.file), { recursive: true }); this.d.events = this.d.events.slice(-2000); this.d.history = this.d.history.slice(-200); fs.writeFileSync(this.file, JSON.stringify(this.d)); }, 200);
+  }
+  async load(uid: string) { const x = this.d.players[uid]; return x ? structuredClone(x) : null; }
+  async create(uid: string, state: any) { this.d.players[uid] = { state: structuredClone(state), version: 1 }; this.flush(); return structuredClone(this.d.players[uid]); }
+  async save(uid: string, state: any, version: number) {
+    const x = this.d.players[uid]; if (!x || x.version !== version) return false;
+    this.d.players[uid] = { state: structuredClone(state), version: version + 1 }; this.flush(); return true;
+  }
+  async inboxAfter(uid: string, afterId: number) { return this.d.inbox.filter(i => i.user_id === uid && i.id > afterId).slice(0, 100); }
+  async sendInbox(items: any[]) { for (const i of items) this.d.inbox.push({ id: ++this.d.seq, user_id: i.userId, kind: i.kind, data: i.data, created_at: new Date().toISOString() }); this.flush(); }
+  async pantryTotal(week: number) { return this.d.pantry[week] || 0; }
+  async pantryAdd(week: number, n: number) { this.d.pantry[week] = (this.d.pantry[week] || 0) + n; this.flush(); }
+  async publishPets(_uid: string, rows: PubPet[]) { for (const r of rows) this.d.pets[r.pet_id] = { ...r, updated_at: new Date().toISOString() }; this.flush(); }
+  async defenders(uid: string, lvl: number, limit: number) { return Object.values(this.d.pets).filter(p => p.alive && p.owner_id !== uid && p.lvl >= lvl - 3 && p.lvl <= lvl + 3).slice(0, limit); }
+  async studs(uid: string, limit: number) { return Object.values(this.d.pets).filter(p => p.alive && p.stud && p.owner_id !== uid).slice(0, limit); }
+  async logEvents(rows: any[]) { this.d.events.push(...rows.map(r => ({ ...r, created_at: new Date().toISOString() }))); this.flush(); }
+  async ledger(rows: any[]) { this.d.ledger.push(...rows); this.flush(); }
+  async snapshot(uid: string, state: any, version: number) { this.d.history.push({ user_id: uid, state, version, created_at: new Date().toISOString() }); this.flush(); }
+}

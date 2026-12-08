@@ -1,0 +1,32 @@
+{
+  "name": "kinorix",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Kinorix web alpha: raise, battle and breed AI pets. Server-authoritative game on Supabase.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,web \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "tsx watch src/server/index.ts",
+    "dev:web": "vite",
+    "build": "vite build",
+    "start": "tsx src/server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "backup": "tsx scripts/backup.ts",
+    "restore": "tsx scripts/restore.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
+    "@supabase/supabase-js": "^2.120.0",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "concurrently": "^10.1.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2"
+  }
+}
