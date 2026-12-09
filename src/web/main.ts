@@ -351,8 +351,21 @@ function openCloseup() {
   const ex = expr(p.genes, p.lvl), st = gst(p);
   const traits = Object.keys(GENES).map(g => ex[g] !== 'none' && ex[g] !== 'plain' ? `${GLABEL[g]}: ${ex[g]}${ex[g + 'Z'] === 0 ? ' (not grown yet)' : ex[g + 'Z'] < 1 ? ` (${Math.round(ex[g + 'Z'] * 100)}% grown)` : ''}` : '').filter(Boolean);
   const d = document.createElement('div'); d.className = 'closeup'; d.id = 'closeup'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', `${p.name} up close`);
-  d.innerHTML = `<button class="cu-x" data-ui="closeup-x" aria-label="Close">✕</button><div class="cu-pet"><svg viewBox="-10 0 220 205"><g class="bob">${petSvg(p.sp, p.stage, p.branch, st)}</g></svg></div><div class="cu-card"><h2>${esc(p.name)}</h2><p class="note">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · Gen ${p.gen || 1} of the ${esc(p.line || p.name)} line${p.wounds ? ` · ${p.wounds} wound${p.wounds > 1 ? 's' : ''}` : ''}${p.champion ? ' · Champion' : ''}</p><p class="note">Record ${p.wins}–${p.losses}. ${traits.length ? traits.join(' · ') : 'No visible traits yet. They grow in as it levels up.'}</p></div>`;
+  d.innerHTML = `<button class="cu-x" data-ui="closeup-x" aria-label="Close">✕</button><div class="cu-pet"><svg viewBox="-10 0 220 205"><g class="bob">${petSvg(p.sp, p.stage, p.branch, st)}</g></svg></div><div class="cu-card"><div class="cu-head"><h2>${esc(p.name)}</h2><button class="btn" data-ui="snap">📸 Save photo</button></div><p class="note">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · Gen ${p.gen || 1} of the ${esc(p.line || p.name)} line${p.wounds ? ` · ${p.wounds} wound${p.wounds > 1 ? 's' : ''}` : ''}${p.champion ? ' · Champion' : ''}</p><p class="note">Record ${p.wins}–${p.losses}. ${traits.length ? traits.join(' · ') : 'No visible traits yet. They grow in as it levels up.'}</p></div>`;
   document.body.appendChild(d);
+}
+async function snapKino() {
+  const p = S.pet; if (!p) return;
+  const st = gst(p), F = "Fredoka,'Arial Rounded MT Bold',Nunito,Arial,sans-serif";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 400 500"><g transform="translate(0 140)">${backdrop(S.region)}</g><g transform="translate(60 112) scale(1.4)">${petSvg(p.sp, p.stage, p.branch, st)}</g><rect y="400" width="400" height="100" fill="#36194a"/><text x="24" y="440" font-family="${F}" font-weight="700" font-size="26" fill="#fff">${esc(p.name)}</text><text x="24" y="468" font-family="${F}" font-size="14" fill="#e6d6f2">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · ${p.wins}–${p.losses}</text><text x="376" y="476" text-anchor="end" font-family="${F}" font-weight="700" font-size="16" fill="#ffc83d">Kinorix</text></svg>`;
+  const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  try { await img.decode(); } catch { return toast('Could not make the photo.'); }
+  const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; c.getContext('2d').drawImage(img, 0, 0, 1080, 1350);
+  const blob: Blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  const name = `${p.name.replace(/[^\w-]+/g, '_') || 'kino'}-kinorix.png`, file = new File([blob], name, { type: 'image/png' });
+  const nav: any = navigator;
+  if (nav.canShare && nav.canShare({ files: [file] })) { try { await nav.share({ files: [file], title: p.name, text: `Meet ${p.name}, my Kino on Kinorix` }); } catch {} return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Photo saved');
 }
 function setTab(t) {
   TAB = t; localStorage.setItem('kinorix-tab', t);
@@ -390,6 +403,7 @@ document.addEventListener('click', async e => {
   const d = t.dataset;
   if (d.tab) return setTab(d.tab);
   if (d.ui === 'closeup-x') { $('closeup')?.remove(); return; }
+  if (d.ui === 'snap') { snapKino(); return; }
   if (d.fight === 'queue' || d.act === 'spar' || d.ui === 'forage' || d.act === 'switch' || d.switch != null) setTab('home');
   if (d.pick) { pickSp = d.pick; document.querySelectorAll('.pick').forEach(x => x.setAttribute('aria-pressed', x.dataset.pick === pickSp)); return; }
   if (d.ui) {
