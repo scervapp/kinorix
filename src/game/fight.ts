@@ -1,0 +1,253 @@
+// Kinorix fight rules: both keepers pick a move in secret, then both moves resolve together.
+// Pure functions shared by AI fights (stored in the player's state) and live fights (server rooms).
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { ROLE, POW, ELD, adv, powKey, clamp } from './data.js';
+
+export type Move = 'quick' | 'heavy' | 'feint' | 'guard' | 'dodge' | 'sig' | 'elder';
+export const MOVES: Move[] = ['quick', 'heavy', 'feint', 'guard', 'dodge', 'sig', 'elder'];
+export const COST: Record<Move, number> = { quick: 0, heavy: 3, feint: 1, guard: 0, dodge: 1, sig: 4, elder: 6 };
+export const MOVE_NAME: Record<string, string> = { quick: 'Quick strike', heavy: 'Heavy blow', feint: 'Feint', guard: 'Guard', dodge: 'Dodge' };
+export const TURN_MS = 15000, GRACE_MS = 3000, REVEAL_MS = 2600, MAX_TURNS = 12, EN_START = 4, EN_GAIN = 2, EN_MAX = 10;
+export const KO_MS = 4 * 3600e3;
+
+export interface Fighter {
+  name: string; sp: string; stage: number; branch: string | null; lvl: number; power: number;
+  trust: number; bold: number; resent: number; hunger: number; wounds: number;
+  hp: number; max: number; en: number; cd: number; elderUsed: boolean; slot: 'sig' | 'elder';
+  burn: number; poison: number; regen: number; thorns: number; murk: boolean; stun: boolean;
+  root: boolean; stagger: boolean; lastDodge: boolean; hitTaken: number; home?: boolean; grudge?: number;
+  genes?: any; hist: string[];
+}
+
+/** Build a fighter from a pet (own, rival, wild or another keeper's). */
+export function makeFighter(p: any, o: { home?: boolean; grudge?: number; slot?: 'sig' | 'elder' } = {}): Fighter {
+  const role = ROLE[p.sp] || ({ hp: 1 } as any);
+  const wounds = Math.min(3, p.wounds || 0);
+  const max = Math.round((40 + p.lvl * 6 + (p.power || 0)) * role.hp);
+  const hp = Math.max(1, Math.round(max * (0.6 + (p.health ?? 100) / 250) * (1 - 0.05 * wounds)));
+  return {
+    name: p.name, sp: p.sp, stage: p.stage || 0, branch: p.branch || null, lvl: p.lvl, power: p.power || 0,
+    trust: p.trust ?? 50, bold: p.bold ?? 50, resent: p.resent || 0, hunger: p.hunger ?? 80, wounds,
+    hp, max, en: EN_START, cd: 0, elderUsed: false, slot: o.slot || ((p.stage || 0) >= 2 ? 'elder' : 'sig'),
+    burn: 0, poison: 0, regen: 0, thorns: 0, murk: false, stun: false, root: false, stagger: false, lastDodge: false, hitTaken: 0,
+    home: o.home, grudge: o.grudge, genes: p.genes, hist: [],
+  };
+}
+
+export const cost = (f: Fighter, m: Move) => COST[m] + (f.stagger && m !== 'guard' ? 1 : 0);
+export const sigName = (f: Fighter) => POW[powKey(f as any)]?.[0] || 'Signature';
+export const elderName = (f: Fighter) => ELD[f.sp]?.[0] || 'Elder power';
+export function moveName(f: Fighter, m: string) {
+  return m === 'sig' ? sigName(f) : m === 'elder' ? elderName(f) : m === 'sulk' ? 'Sulk' : m === 'stunned' ? 'Stunned' : MOVE_NAME[m] || m;
+}
+/** Why a move can't be picked right now, or '' if it can. */
+export function blocked(f: Fighter, m: Move): string {
+  if (!MOVES.includes(m)) return 'Unknown move';
+  if (m === 'sig' && f.slot !== 'sig') return 'Not in the power slot';
+  if (m === 'elder' && (f.slot !== 'elder' || f.stage < 2)) return 'Not in the power slot';
+  if (m === 'elder' && f.elderUsed) return 'Used';
+  if (m === 'sig' && f.cd > 0) return `Ready in ${f.cd}`;
+  if (m === 'dodge' && (f.lastDodge || f.root)) return f.root ? 'Rooted' : 'Not twice in a row';
+  if (cost(f, m) > f.en) return 'Not enough energy';
+  return '';
+}
+export const legal = (f: Fighter) => MOVES.filter(m => !blocked(f, m));
+
+/** Chance the pet does what its keeper picked: about 98% at high trust, 85% at middle, 65% at low. */
+export function obeyChance(f: Fighter) {
+  const t = clamp(f.trust - 5 * f.resent);
+  return clamp(0.65 + 0.33 * Math.pow(t / 100, 0.8) - 0.03 * f.wounds - (f.hunger < 20 ? 0.05 : 0), 0.4, 0.98);
+}
+/** What the pet does on its own when it ignores its keeper, by personality. */
+export function ownMove(f: Fighter, rng: () => number): Move | 'sulk' {
+  if (f.resent >= 2 && rng() < 0.5) return 'sulk';
+  if (f.bold > 62) return !blocked(f, 'heavy') ? 'heavy' : 'quick';
+  if (f.bold < 38) return 'guard';
+  return rng() < 0.5 ? 'quick' : 'guard';
+}
+
+/* ---------- AI keeper ---------- */
+export type Style = 'aggressive' | 'cautious' | 'tricky';
+/** The AI picks from public information only: it never sees the rival's pick. */
+export function aiPick(f: Fighter, o: Fighter, style: Style, rng: () => number = Math.random): Move {
+  const L = legal(f);
+  if (rng() < 0.12) return L[(rng() * L.length) | 0];
+  const w: Record<string, number> = { quick: 3, heavy: 3, feint: 2, guard: 2, dodge: 2, sig: 3.5, elder: 3 };
+  const oLast = o.hist[o.hist.length - 1], o2 = o.hist.slice(-2);
+  if (o.en < 1) { w.dodge *= 0.2; w.guard *= 0.6; w.heavy *= 1.5; } // they can only Quick or Guard
+  else if (o.en < 3) w.dodge *= 0.5;
+  if (o.en >= 6) { w.dodge += 1.5; w.guard += 1; }
+  if (o2.length === 2 && o2.every(m => m === 'guard')) w.feint += 4;
+  if (oLast === 'heavy') w.dodge += 1.5;
+  if (oLast === 'dodge') w.quick += 2; // it can't dodge twice running
+  const share = f.hp / f.max, oShare = o.hp / o.max;
+  const heal = ['ember:gentle', 'moss:base', 'moss:gentle', 'pud:gentle', 'air:gentle'].includes(powKey(f as any));
+  if (heal && share < 0.4) w.sig += 5;
+  if (f.sp === 'moss' && share < 0.4) w.elder += 5;
+  if (oShare < 0.35) { w.heavy += 2; w.elder += 3; }
+  const sm: Record<Style, Record<string, number>> = {
+    aggressive: { heavy: 1.5, quick: 1.3, guard: 0.6, dodge: 0.8 },
+    cautious: { guard: 1.5, dodge: 1.4, heavy: 0.8 },
+    tricky: { feint: 1.8, dodge: 1.2, sig: 1.2 },
+  };
+  for (const k in sm[style]) w[k] *= sm[style][k];
+  let tot = 0; for (const m of L) tot += w[m] || 0;
+  let r = rng() * tot;
+  for (const m of L) { r -= w[m] || 0; if (r <= 0) return m; }
+  return L[0] || 'guard';
+}
+
+/* ---------- resolution ---------- */
+type Played = Move | 'sulk' | 'stunned';
+export interface TurnOut { a: Played; b: Played; aObeyed: boolean; bObeyed: boolean; log: string[]; dmgA: number; dmgB: number }
+
+const PRIORITY = (f: Fighter, m: Played) => m === 'quick' || (m === 'sig' && ['ember:base', 'air:base'].includes(powKey(f as any)));
+const isAttackKind = (m: Played) => m === 'heavy' || m === 'feint' || m === 'sig' || m === 'elder';
+
+/**
+ * Resolve one turn. pa and pb are each keeper's pick (already checked as legal).
+ * Mutates both fighters. Returns what each pet actually did and a short log.
+ */
+export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: () => number = Math.random): TurnOut {
+  const log: string[] = [];
+  const dealt = { A: 0, B: 0 };
+  // 1. Obedience, then stun.
+  const decide = (f: Fighter, pick: Move): [Played, boolean] => {
+    if (f.stun) { f.stun = false; return ['stunned', true]; }
+    if (rng() < obeyChance(f)) return [pick, true];
+    let m: Played = ownMove(f, rng);
+    if (m !== 'sulk' && blocked(f, m)) m = 'guard';
+    return [m, m === pick];
+  };
+  let [ma, oa] = decide(A, pa), [mb, ob] = decide(Bf, pb);
+  if (!oa) log.push(ma === 'sulk' ? `${A.name} ignores you and sulks.` : `${A.name} ignores you and goes for ${moveName(A, ma).toLowerCase()}.`);
+  if (!ob) log.push(mb === 'sulk' ? `${Bf.name} ignores its keeper and sulks.` : `${Bf.name} ignores its keeper and goes for ${moveName(Bf, mb).toLowerCase()}.`);
+  if (ma === 'stunned') log.push(`${A.name} is stunned and can't move.`);
+  if (mb === 'stunned') log.push(`${Bf.name} is stunned and can't move.`);
+
+  // 2. Pay energy, set this turn's defenses.
+  const stance = new Map<Fighter, { guard: boolean; dodge: boolean; evade: boolean; shield: boolean; m: Played }>();
+  for (const [f, m] of [[A, ma], [Bf, mb]] as [Fighter, Played][]) {
+    if (m !== 'sulk' && m !== 'stunned') f.en -= cost(f, m);
+    stance.set(f, { guard: m === 'guard', dodge: m === 'dodge', evade: false, shield: false, m });
+    if (m === 'sig') {
+      const k = powKey(f as any);
+      if (k === 'air:base' || k === 'air:gentle') stance.get(f)!.evade = true;
+      if (k === 'pud:base') stance.get(f)!.shield = true;
+    }
+    if (m === 'elder' && f.sp === 'air') stance.get(f)!.evade = true;
+  }
+  // Last turn's root and stagger applied to this pick only; clear them now.
+  for (const f of [A, Bf]) { f.root = false; f.stagger = false; }
+  // Feint breaks a guard before anything lands, and staggers the guard's owner for the next pick.
+  for (const [f, o] of [[A, Bf], [Bf, A]] as [Fighter, Fighter][]) {
+    const so = stance.get(o)!;
+    if (stance.get(f)!.m === 'feint' && so.guard) { so.guard = false; o.stagger = true; log.push(`${f.name}'s feint breaks ${o.name}'s guard!`); }
+  }
+
+  // 3. Damage.
+  const base = (a: Fighter) => 5 + a.lvl * 1.6 + a.power * 0.5;
+  const hit = (a: Fighter, d: Fighter, mult: number, kind: Played, opts: { pierce?: boolean; noDodge?: boolean } = {}) => {
+    const sd = stance.get(d)!, ra = ROLE[a.sp] || ({} as any), rd = ROLE[d.sp] || ({} as any);
+    if (a.murk) { a.murk = false; if (rng() < 0.7) { log.push(`${a.name} misses in the murk.`); return 0; } }
+    if (sd.evade) { log.push(`${d.name} rides the wind out of reach.`); return 0; }
+    if (sd.dodge && !opts.noDodge && kind !== 'quick') { log.push(`${d.name} dodges ${a.name}'s ${moveName(a, kind).toLowerCase()}.`); return 0; }
+    let dm = base(a) * mult * (0.9 + rng() * 0.2) * (a.grudge || 1) * (ra.atk || 1) * (rd.def || 1) * (a.home ? 1.15 : 1);
+    let tail = '';
+    if (adv(a.sp, d.sp)) { dm *= 1.25; tail = ' Super effective!'; } else if (adv(d.sp, a.sp)) dm *= 0.8;
+    if (a.sp === 'ember' && d.hp < d.max / 2) dm *= 1.2;
+    if (a.trust > 70 && rng() < 0.1) { dm *= 1.4; tail += ' Bond crit!'; }
+    if (sd.guard) {
+      if (kind === 'quick') { log.push(`${d.name} guards and blocks ${a.name}'s quick strike.`); return 0; }
+      dm *= opts.pierce ? 0.75 : 0.5;
+    }
+    if (d.sp === 'pud' && !d.hitTaken) dm *= 0.6;
+    if (sd.shield) dm *= 0.5;
+    dm = Math.max(1, Math.round(dm));
+    if (d.trust > 70 && d.hp - dm <= 0 && d.hp > d.max * 0.25 && rng() < 0.3) { dm = d.hp - 1; log.push(`${d.name} hangs on out of loyalty!`); }
+    d.hp = Math.max(0, d.hp - dm); d.hitTaken++;
+    if (d === A) dealt.B += dm; else dealt.A += dm;
+    log.push(`${a.name}'s ${moveName(a, kind).toLowerCase()} hits ${d.name} for ${dm}.${sd.guard ? ' Guard softens it.' : ''}${tail}`);
+    const back = (sd.shield ? 0.4 : 0) + (d.thorns > 0 ? 0.4 : 0);
+    if (back) { const t = Math.max(1, Math.round(dm * back)); a.hp = Math.max(0, a.hp - t); log.push(`${t} splashes back at ${a.name}.`); }
+    return dm;
+  };
+  const heal = (f: Fighter, x: number) => { const h = Math.min(f.max - f.hp, Math.round(f.max * x)); f.hp += h; return h; };
+
+  const act = (a: Fighter, d: Fighter, m: Played, force = false) => {
+    if (a.hp <= 0 && !force) return;
+    switch (m) {
+      case 'quick': hit(a, d, 0.8, m); break;
+      case 'heavy': hit(a, d, 1.8, m); break;
+      case 'feint': hit(a, d, 0.5, m); break;
+      case 'guard': break;
+      case 'dodge': break;
+      case 'sig': {
+        a.cd = 3; const k = powKey(a as any); log.push(`${a.name} uses ${sigName(a)}!`);
+        switch (k) {
+          case 'ember:base': if (hit(a, d, 1.3, m, { pierce: true }) && rng() < 0.5) { d.burn = 2; log.push(`${d.name} is burned.`); } break;
+          case 'ember:gentle': log.push(`${a.name} heals ${heal(a, 0.3)}.`); a.burn = 0; a.poison = 0; break;
+          case 'ember:fierce': { hit(a, d, 2.2, m); const r = Math.round(a.max * 0.1); a.hp = Math.max(0, a.hp - r); log.push(`Recoil for ${r}.`); } break;
+          case 'ember:wild': { const r = rng(); if (r < 0.4) hit(a, d, 2.4, m); else if (r < 0.7) { d.burn = 2; d.poison = Math.min(4, d.poison + 1); log.push(`${d.name} is burned and poisoned.`); } else { const b = Math.round(a.max * 0.1); a.hp = Math.max(0, a.hp - b); log.push(`It backfires for ${b}!`); } } break;
+          case 'moss:base': hit(a, d, 0.4, m); log.push(`${a.name} heals ${heal(a, 0.15)}, and roots hold ${d.name} in place.`); d.root = true; break;
+          case 'moss:gentle': a.regen = 3; log.push('Healing sunlight surrounds it.'); break;
+          case 'moss:fierce': a.thorns = 3; log.push('Brambles cover it.'); break;
+          case 'moss:wild': if (hit(a, d, 0.6, m)) { d.poison = Math.min(4, d.poison + 1); log.push(`Poison x${d.poison}.`); } break;
+          case 'pud:base': log.push(`A wall of water rises around ${a.name}.`); break;
+          case 'pud:gentle': heal(a, 0.2); heal(d, 0.2); log.push('Both pets feel calmer.'); break;
+          case 'pud:fierce': hit(a, d, 1.2 + 1.6 * (1 - d.hp / d.max), m); break;
+          case 'pud:wild': if (hit(a, d, 0.6, m)) { d.murk = true; log.push(`${d.name} can barely see.`); } break;
+          case 'air:base': hit(a, d, 1.0, m); break;
+          case 'air:gentle': log.push(`${a.name} heals ${heal(a, 0.2)}.`); break;
+          case 'air:fierce': hit(a, d, 1.9, m); a.root = true; break;
+          case 'air:wild': if (hit(a, d, 0.8, m) && rng() < 0.4) { d.stun = true; log.push(`${d.name} is stunned by static.`); } break;
+        }
+        break;
+      }
+      case 'elder': {
+        a.elderUsed = true; log.push(`${a.name} unleashes ${elderName(a)}!`);
+        if (a.sp === 'ember') { if (hit(a, d, 2.4, m, { noDodge: true })) { d.burn = 3; log.push(`${d.name} is engulfed in flames.`); } }
+        else if (a.sp === 'moss') { log.push(`${a.name} heals ${heal(a, 0.4)}.`); a.burn = 0; a.poison = 0; a.thorns = 3; }
+        else if (a.sp === 'air') { hit(a, d, 1.1, m, { noDodge: true }); if (d.hp > 0) hit(a, d, 1.1, m, { noDodge: true }); }
+        else { if (hit(a, d, 2.2, m, { noDodge: true }) && rng() < 0.5) { d.stun = true; log.push(`${d.name} is swept off its feet.`); } }
+        break;
+      }
+    }
+  };
+
+  // Priority moves land first; if both are priority, Air goes first. Otherwise both land together,
+  // so a pet knocked out by a same-speed hit still lands its own move.
+  const pA = PRIORITY(A, ma), pB = PRIORITY(Bf, mb);
+  const airA = A.sp === 'air', airB = Bf.sp === 'air';
+  let first: Fighter | null = null;
+  if (pA && !pB) first = A; else if (pB && !pA) first = Bf;
+  else if (pA && pB && airA !== airB) first = airA ? A : Bf;
+  if (first) {
+    const second = first === A ? Bf : A, mf = first === A ? ma : mb, ms = first === A ? mb : ma;
+    act(first, second, mf);
+    if (second.hp > 0) act(second, first, ms);
+  } else {
+    const bAlive = Bf.hp > 0;
+    act(A, Bf, ma); act(Bf, A, mb, bAlive);
+  }
+  for (const [f, m] of [[A, ma], [Bf, mb]] as [Fighter, Played][]) {
+    if (m === 'guard' && stance.get(f)!.guard) f.en += 1;
+  }
+  if (ma === 'guard' && mb === 'guard') log.push('Both pets brace and circle, waiting.');
+
+  // 4. End of turn: statuses, energy, cooldowns, history.
+  for (const [f, m] of [[A, ma], [Bf, mb]] as [Fighter, Played][]) {
+    if (f.hp > 0) {
+      if (f.burn > 0) { const b = Math.max(1, Math.round(f.max * 0.06)); f.hp = Math.max(0, f.hp - b); f.burn--; log.push(`${f.name} burns for ${b}.`); }
+      if (f.poison > 0) { const b = Math.max(1, Math.round(f.max * 0.04 * f.poison)); f.hp = Math.max(0, f.hp - b); log.push(`Poison deals ${b} to ${f.name}.`); }
+      if (f.regen > 0) { log.push(`${f.name} regrows ${heal(f, 0.12)}.`); f.regen--; }
+      if (f.sp === 'moss' && f.hp > 0 && f.hp < f.max) heal(f, 0.03);
+    }
+    if (f.thorns > 0) f.thorns--;
+    f.lastDodge = m === 'dodge';
+    if (m !== 'sig' && f.cd > 0) f.cd--;
+    f.en = Math.min(EN_MAX, f.en + EN_GAIN);
+    f.hist = [...f.hist, m].slice(-3);
+  }
+  return { a: ma, b: mb, aObeyed: oa, bObeyed: ob, log, dmgA: dealt.A, dmgB: dealt.B };
+}

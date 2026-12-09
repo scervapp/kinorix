@@ -38,18 +38,64 @@ test('neglect for days kills a pet and leaves a grave', () => {
   assert.equal(g.epitaphs.length, 1);
 });
 
-test('spar to the end, coins and XP awarded by the server', () => {
+test('spar to the end: both sides pick, the loser is knocked out, never killed', () => {
   const S = freshState(T0);
   play(S, 'hatch', { sp: 'ember', name: 'Blaze' });
   play(S, 'spar');
   assert.ok(S.battle && !S.battle.over);
   play(S, 'feed', { food: 'Fish' });
   assert.ok(S.battle, 'other actions are blocked mid-fight');
-  for (let i = 0; i < 60 && !S.battle.over; i++) play(S, 'move', { m: 'strike' });
-  assert.ok(S.battle.over);
-  assert.ok(S.pet.wins + S.pet.losses === 1);
-  play(S, 'home');
+  let t = T0;
+  for (let i = 0; i < 20 && !S.battle.over; i++) { t += 5000; play(S, 'move', { m: i % 2 ? 'quick' : 'guard' }, t); }
+  assert.ok(S.battle.over, 'a fight ends within 12 turns');
+  assert.ok(S.battle.turn <= 13);
+  assert.equal(S.pet.wins + S.pet.losses, 1);
+  assert.equal(S.pet.status, 'alive');
+  if (S.battle.over === 'lose') { assert.ok(S.pet.koUntil > t); assert.equal(S.pet.wounds, 1); }
+  play(S, 'home', {}, t);
   assert.equal(S.battle, null);
+});
+
+test('a knocked-out Kino cannot fight until it wakes, and waking costs coins', () => {
+  const S = freshState(T0);
+  play(S, 'hatch', { sp: 'moss', name: 'Fern' });
+  S.pet.koUntil = T0 + 4 * 3600e3; S.coins = 100;
+  play(S, 'spar');
+  assert.equal(S.battle, null);
+  play(S, 'wake');
+  assert.equal(S.coins, 60, '4 hours left costs 40 coins');
+  assert.equal(S.pet.koUntil, 0);
+  play(S, 'spar');
+  assert.ok(S.battle);
+});
+
+test('missed turns: Guard twice, then the Kino fights on by itself', () => {
+  const S = freshState(T0);
+  play(S, 'hatch', { sp: 'pud', name: 'Drip' });
+  play(S, 'spar');
+  const g = play(S, 'daily', {}, T0 + 10 * 60000); // come back ten minutes later
+  void g;
+  assert.equal(S.pet.wins + S.pet.losses, 1, 'the fight finished while away');
+  assert.equal(S.pet.status, 'alive');
+});
+
+test('ranked fights against an AI keeper give XP past level 15, and the keeper looks like a player', async () => {
+  const { findKeeper } = await import('../src/game/keepers.js');
+  const S = freshState(T0);
+  play(S, 'hatch', { sp: 'air', name: 'Zip' });
+  for (let i = 0; i < 3; i++) play(S, 'tlvl');
+  S.pet.lvl = 15; S.pet.xp = 0; S.pet.energy = 100;
+  const k = findKeeper(15, [], T0);
+  assert.ok(Math.abs(k.pet.lvl - 15) <= 5);
+  assert.equal(findKeeper(15, [], T0, () => 0.3).keeper, findKeeper(15, [], T0, () => 0.3).keeper, 'same keeper, same name');
+  const g = new Game(S, { now: T0, testTools: true }); g.rankedAI({ keeper: k });
+  assert.equal(S.battle.kind, 'ranked');
+  const v = clientView(S);
+  assert.equal(v.battle.style, undefined); assert.equal(v.battle.keeper.id, undefined); assert.equal(v.recentKeepers, undefined);
+  let t = T0;
+  for (let i = 0; i < 20 && !S.battle.over; i++) { t += 4000; play(S, 'move', { m: 'heavy' }, t); }
+  assert.ok(S.battle.over);
+  if (S.battle.over === 'win') assert.ok(S.pet.lvl > 15 || S.pet.xp > 0, 'XP counts above 15 in ranked');
 });
 
 test('breeding with a real player sends them a stud fee and makes an egg', () => {
@@ -76,12 +122,12 @@ test('breeding with a real player sends them a stud fee and makes an egg', () =>
   assert.equal(S.pet.gen, 2);
 });
 
-test('arena blood loss only wounds the defender', () => {
+test('losing as a defender never wounds or kills', () => {
   const D = freshState(T0);
   play(D, 'hatch', { sp: 'moss', name: 'Def' });
-  new Game(D, { now: T0 }).applyInbox([{ kind: 'defended', data: { petId: D.pet.id, won: false, attacker: 'X', attackerOwner: 'Y', blood: true } }]);
+  new Game(D, { now: T0 }).applyInbox([{ kind: 'defended', data: { petId: D.pet.id, won: false, attacker: 'X', attackerOwner: 'Y' } }]);
   assert.equal(D.pet.status, 'alive');
-  assert.equal(D.pet.wounds, 1);
+  assert.equal(D.pet.wounds, 0);
 });
 
 test('client view hides undiscovered food likes', () => {

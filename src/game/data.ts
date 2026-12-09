@@ -15,17 +15,17 @@ export const BEATS: Record<string, string[]> = { ember: ['moss', 'air'], moss: [
 export const adv = (a: string, d: string) => (BEATS[a] || []).includes(d);
 
 export const ROLE: Record<string, { n: string; atk: number; def: number; hp: number; d: string }> = {
-  ember: { n: 'Striker', atk: 1.2, def: 1.1, hp: 0.9, d: 'High attack, low defense and health. Hits 25% harder when the rival is under half health.' },
-  moss: { n: 'Healer / tank', atk: 0.9, def: 0.95, hp: 1.3, d: 'Low attack, medium defense, high health. Regains a little health every turn.' },
-  pud: { n: 'Defender', atk: 1, def: 0.85, hp: 1, d: 'Medium attack, high defense, medium health. Takes half damage from the first hit of each fight.' },
-  air: { n: 'Evasive', atk: 0.9, def: 1.1, hp: 0.8, d: 'Fast and light, with low health. Always strikes first and dodges about 1 in 8 hits.' },
+  ember: { n: 'Striker', atk: 1.2, def: 1.1, hp: 0.9, d: 'High attack, low defense and health. Hits 20% harder when the rival is under half health.' },
+  moss: { n: 'Healer / tank', atk: 0.9, def: 0.95, hp: 1.15, d: 'Low attack, medium defense, high health. Regains a little health every turn.' },
+  pud: { n: 'Defender', atk: 1.05, def: 0.85, hp: 1.08, d: 'Medium attack, high defense, medium health. Takes less damage from the first hit of each fight.' },
+  air: { n: 'Evasive', atk: 1.05, def: 1.0, hp: 0.95, d: 'Fast and light, with low health. Wins speed ties, so its quick moves land first.' },
 };
 
 export const REG: Record<string, { n: string; home: Sp; lvl: number; risk: number; ol: number; food: string[]; water?: number; coin?: number; d: string }> = {
-  hollow: { n: 'Mossy Hollow', home: 'moss', lvl: 1, risk: 0.2, ol: 0, food: ['Seeds', 'Berries'], d: 'Shady woods full of seeds and berries. Gentle wild pets.' },
+  hollow: { n: 'Mossy Hollow', home: 'moss', lvl: 1, risk: 0.2, ol: 0, food: ['Seeds', 'Berries'], d: 'Shady woods full of seeds and berries. Gentle wild Kinos.' },
   coast: { n: 'Tidepool Coast', home: 'pud', lvl: 5, risk: 0.25, ol: 1, food: ['Fish'], water: 1, d: 'Rock pools with fish and plenty of fresh water.' },
-  bad: { n: 'Ember Badlands', home: 'ember', lvl: 10, risk: 0.35, ol: 2, food: ['Bugs'], coin: 1, d: 'Hot, cracked ground. Bugs and more coins, but tougher wild pets.' },
-  cliffs: { n: 'Cloudtop Cliffs', home: 'air', lvl: 15, risk: 0.3, ol: 2, food: ['Berries', 'Bugs'], d: 'Windy ledges above the clouds. Berries, bugs and tough wild pets.' },
+  bad: { n: 'Ember Badlands', home: 'ember', lvl: 10, risk: 0.35, ol: 2, food: ['Bugs'], coin: 1, d: 'Hot, cracked ground. Bugs and more coins, but tougher wild Kinos.' },
+  cliffs: { n: 'Cloudtop Cliffs', home: 'air', lvl: 15, risk: 0.3, ol: 2, food: ['Berries', 'Bugs'], d: 'Windy ledges above the clouds. Berries, bugs and tough wild Kinos.' },
 };
 
 export const POW: Record<string, [string, string]> = {
@@ -38,7 +38,7 @@ export const POW: Record<string, [string, string]> = {
   'moss:fierce': ['Bramble Armor', 'For 3 turns, anyone who strikes it takes damage back.'],
   'moss:wild': ['Spore Rot', 'A light hit that adds a stacking poison.'],
   'pud:base': ['Tide Shield', 'Blocks most of the next hit and splashes back.'],
-  'pud:gentle': ['Calm Waters', 'Both pets heal, and the bond grows.'],
+  'pud:gentle': ['Calm Waters', 'Both Kinos heal, and the bond grows.'],
   'pud:fierce': ['Undertow', 'Hits harder the weaker the rival is.'],
   'pud:wild': ['Murk', 'A light hit, and the rival will probably miss next turn.'],
   'air:base': ['Swoop', 'A quick hit, then it will probably dodge the next attack.'],
@@ -58,8 +58,8 @@ export const RIVALS = ['Juniper', 'Rook', 'Biscuit', 'Ziggy', 'Clover', 'Nettle'
 export const FOODS = ['Berries', 'Fish', 'Seeds', 'Bugs'];
 
 export const QDEF: Record<string, [string, number]> = {
-  feed: ['Feed your pets', 5], water: ['Give water', 4], play: ['Play together', 3], clean: ['Give a bath', 2], train: ['Train', 3],
-  forage: ['Go foraging', 3], win: ['Win battles', 2], chat: ['Talk with a pet', 3], fav: ['Serve a favorite food', 1], blood: ['Win a blood match', 1],
+  feed: ['Feed your Kinos', 5], water: ['Give water', 4], play: ['Play together', 3], clean: ['Give a bath', 2], train: ['Train', 3],
+  forage: ['Go foraging', 3], win: ['Win battles', 2], chat: ['Talk with a Kino', 3], fav: ['Serve a favorite food', 1], ranked: ['Win a ranked fight', 1],
 };
 export const WEEK = 7 * 864e5;
 export const CGOAL = 50000;
@@ -71,9 +71,9 @@ export const SHOP: Record<string, [number, string, string]> = {
   water: [6, 'Water x3', 'Three servings of water.'],
   boost: [40, 'XP boost', 'Double XP for the next 5 battles or training sessions.'],
   drink: [20, 'Energy drink', 'Fills energy right now.'],
-  salve: [60, 'Wound salve', 'Heals one wound.'],
-  charm: [150, 'Guardian charm', 'Saves this pet from death once in a blood match. One per pet every 30 days.'],
-  slot: [300, 'Extra pet slot', 'One more slot on top of the ones you earn. Limit one.'],
+  salve: [60, 'Wound salve', 'Heals one wound, and halves the sleep of a knocked-out Kino.'],
+  charm: [150, 'Guardian charm', 'Saves this Kino from death once in a weekend tournament. One per Kino every 30 days.'],
+  slot: [300, 'Extra Kino slot', 'One more slot on top of the ones you earn. Limit one.'],
 };
 
 export const GENES: Record<string, Record<string, number>> = {

@@ -9,6 +9,7 @@ import { Game, freshState, clientView, publicPet, allPets, epitaphPrompt, type C
 import { WEEK, BREED_LVL } from '../game/data.js';
 import { SupabaseStore, MemoryStore, type Store, type PubPet } from './store.js';
 import { petReply, aiEnabled } from './ai.js';
+import { initArena, dropStaleLive, fightView, queueView, joinQueue, leaveQueue, pollQueue, liveMove, liveQuit, liveView, rooms } from './arena.js';
 
 const PORT = +(process.env.PORT || 8787);
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
@@ -75,6 +76,7 @@ async function run(uid: string, fn: (g: Game) => Promise<void> | void, need: { s
       if (need.studs) ctx.studs = (await store.studs(uid, 12)).filter(r => r.lvl >= BREED_LVL).sort(() => Math.random() - 0.5).slice(0, 4).map(toOffer);
       if (need.defenders && S.pet) ctx.defenders = (await store.defenders(uid, S.pet.lvl, 20)).map(toOffer);
       const g = new Game(S, ctx);
+      dropStaleLive(g);
       const coins0 = S.coins;
 
       // Apply messages from other players (arena results, stud fees).
@@ -124,9 +126,9 @@ async function readJson(req: http.IncomingMessage): Promise<any> {
   for await (const c of req) { n += c.length; if (n > 16384) throw new Error('too large'); chunks.push(c as Buffer); }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { return {}; }
 }
-const reply = (o: RunOut, extra: any = {}) => ({ state: clientView(o.game.S), msg: o.game.msg, msgMs: o.game.msgMs, pantryTotal: o.game.ctotal(), now: o.game.now, ...extra });
+const reply = (o: RunOut, uid: string, extra: any = {}) => ({ state: clientView(o.game.S), fight: fightView(uid, o.game.S, Date.now()), queue: queueView(uid, Date.now()), msg: o.game.msg, msgMs: o.game.msgMs, pantryTotal: o.game.ctotal(), now: Date.now(), ...extra });
 
-const ACTIONS = new Set(['move', 'home', 'forfeit', 'setup', 'tz', 'rename', 'hatch', 'again', 'switch', 'daily', 'starter', 'warm', 'hatchEgg', 'claimQ', 'claimC', 'buy', 'breed', 'search', 'feed', 'water', 'play', 'clean', 'train', 'spar', 'fight', 'arena', 'forage', 'breedopen', 'stud', 'honor', 'tpl', 'tcoin', 'tlvl', 'fast']);
+const ACTIONS = new Set(['move', 'home', 'forfeit', 'setup', 'tz', 'rename', 'hatch', 'again', 'switch', 'daily', 'starter', 'warm', 'hatchEgg', 'claimQ', 'claimC', 'buy', 'breed', 'search', 'feed', 'water', 'play', 'clean', 'train', 'spar', 'wake', 'forage', 'breedopen', 'stud', 'honor', 'tpl', 'tcoin', 'tlvl', 'fast']);
 
 /* ---------- static files ---------- */
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.txt': 'text/plain' };
@@ -155,7 +157,7 @@ const server = http.createServer(async (req, res) => {
 
     if (url === '/api/state' && req.method === 'GET') {
       const o = await run(uid, function state(g) { g.advance(); });
-      return send(res, 200, reply(o));
+      return send(res, 200, reply(o, uid));
     }
     if (url === '/api/act' && req.method === 'POST') {
       const body = await readJson(req);
@@ -165,8 +167,32 @@ const server = http.createServer(async (req, res) => {
         if (k !== 'setup' && !g.S.ageOk) return void g.say('Finish sign-up first.');
         g.act(k, body.a || {});
       } }[k];
-      const o = await run(uid, named, { studs: k === 'breedopen', defenders: k === 'arena' });
-      return send(res, 200, reply(o));
+      const o = await run(uid, named, { studs: k === 'breedopen' });
+      return send(res, 200, reply(o, uid));
+    }
+    if (url === '/api/fight' && req.method === 'GET') {
+      // Polled about once a second while waiting for an opponent or for the rival to lock in.
+      if (queueView(uid, Date.now())) { await pollQueue(uid); if (queueView(uid, Date.now())) return send(res, 200, { queue: queueView(uid, Date.now()), now: Date.now() }); }
+      const lv = liveView(uid); if (lv) return send(res, 200, { fight: lv, now: Date.now() });
+      const o = await run(uid, function fightPoll(g) { g.advance(); g.catchUp(); });
+      return send(res, 200, reply(o, uid));
+    }
+    if (url === '/api/fight' && req.method === 'POST') {
+      const body = await readJson(req), k = String(body.k || '');
+      if (k === 'queue') {
+        let o = await joinQueue(uid);
+        if (!queueView(uid, Date.now()) && !o.game.msg) o = await run(uid, function fightState(g) { g.advance(); }); // matched at once
+        return send(res, 200, reply(o, uid));
+      }
+      if (k === 'cancel') leaveQueue(uid);
+      if (k === 'move' && await liveMove(uid, String(body.m || ''))) { const lv = liveView(uid); if (lv) return send(res, 200, { fight: lv, now: Date.now() }); }
+      else if (k === 'forfeit' && await liveQuit(uid)) { /* live: fresh state below */ }
+      else if (k === 'move' || k === 'forfeit') {
+        const o = await run(uid, { [k]: (g: Game) => g.act(k, { m: body.m }) }[k]);
+        return send(res, 200, reply(o, uid));
+      }
+      const o = await run(uid, function fightState(g) { g.advance(); });
+      return send(res, 200, reply(o, uid));
     }
     if (url === '/api/chat' && req.method === 'POST') {
       if (limited('chat:' + uid, 0.5, 3)) return send(res, 429, { error: 'Your pet needs a second to think.' });
@@ -181,7 +207,7 @@ const server = http.createServer(async (req, res) => {
           g.ev('ai_chat', g.S.pet, { ok: !!r.text, ms: r.ms, in: r.usage?.input ?? 0, out: r.usage?.output ?? 0 });
         });
       }
-      return send(res, 200, reply(o, { capped: !!(begin as any).capped }));
+      return send(res, 200, reply(o, uid, { capped: !!(begin as any).capped }));
     }
     return send(res, 404, { error: 'Not found.' });
   } catch (e) {
@@ -190,6 +216,8 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+initArena(run);
+void rooms;
 server.listen(PORT, () => {
   console.log(`Kinorix server on http://localhost:${PORT}  store=${store.kind}  ai=${aiEnabled() ? 'on' : 'off (set ANTHROPIC_API_KEY)'}  testTools=${TEST_TOOLS}`);
   if (DEV) console.log('DEV mode: no Supabase keys set, using .data/dev-db.json and dev sign-in.');

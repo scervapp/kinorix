@@ -1,6 +1,6 @@
 # Kinorix
 
-Raise an AI pet that remembers how you treat it. Battle, breed and build a bloodline with other players.
+Raise a Kino (an AI creature) that remembers how you treat it. Battle, breed and build a bloodline with other players.
 This is the **web alpha**: a phone-friendly web app (installable to the home screen) backed by a game server
 that decides every coin, battle, death and egg. iOS and Android wrappers come later on the same server.
 
@@ -24,14 +24,20 @@ browser (src/web)  ──intents──▶  game server (src/server)  ──▶  
 ## What's in the alpha
 
 Everything in prototype v8, now multiplayer and server-run: four starters, care meters on the server clock (offline
-time counts, up to 14 days), food likes and dislikes, foraging regions, sparring, blood matches with permanent death,
+time counts, up to 14 days), food likes and dislikes, foraging regions, sparring,
 graves and AI epitaphs, rivals, genes with growth and mutation, eggs and family trees, levels to 50, elders and
 legends, the coin shop, daily tasks and supplies, and a real community pantry shared by all players.
 
 New for multiplayer:
 - **Accounts:** guest play (one tap), Google, or an email link, through Supabase Auth. 18+ gate at sign-up.
-- **Arena (async PvP):** challenge another player's pet within 3 levels. Their pet fights on its own. Arena blood
-  matches can kill the attacker's pet; the defender can only be wounded.
+- **Fights (src/game/fight.ts):** both sides pick a move in secret within 15 seconds (Quick strike, Heavy blow, Feint,
+  Guard, Dodge, plus a signature or elder power), then both resolve. Energy, cooldowns and the rival's last moves are
+  public. Low trust makes a Kino disobey. A loss is a knockout (one wound, about 4 hours asleep, paid wake-up), never
+  death. Spars and wild fights give XP to 15; ranked fights to 50.
+- **Ranked queue (src/server/arena.ts):** matches live keepers within 3 levels (6 after 10 s) in an in-memory fight
+  room. After 9 to 20 s with no one free, it falls back to another player's saved Kino or a made-up AI keeper
+  (src/game/keepers.ts) that looks like any other player. Missed turns play Guard twice, then the AI plays for you.
+  Live rooms don't survive a server restart; the fight is called off with no effect.
 - **Cross-player breeding:** turn on "Open to other keepers" for a level 20+ pet. Others pay 100 coins to breed with
   it and you get 60. If there aren't enough real studs yet, wild champions fill the list.
 - **Pet chat** through Claude (Haiku 5.5 by default), 20 free messages a day per player, with a word filter on what
