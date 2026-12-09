@@ -22,6 +22,8 @@ async function api(path, body) {
   if (d.state) { S = d.state; PANTRY = d.pantryTotal || 0; SKEW = (d.now || Date.now()) - Date.now(); }
   if ('fight' in d) setFight(d.fight);
   if ('queue' in d) QUEUE = d.queue || null;
+  if (d.tourney) { TOUR = d.tourney; TLAST = Date.now(); }
+  if (d.error) toast(d.error);
   if (d.msg) say(d.msg, d.msgMs);
   return d;
 }
@@ -105,6 +107,7 @@ async function start() {
   $('who').textContent = `Signed in as ${S.name || 'keeper'}${sb ? '' : ' (local dev mode)'}.`;
   $('aiNote').textContent = CFG.ai ? `Replies come from Claude, using your Kino's personality, mood and memories. ${FREE_CHAT_PER_DAY} free messages a day.` : 'Kino AI is not switched on for this server yet, so your Kino uses simple lines.';
   sceneKey = ''; $('below').dataset.mode = ''; render();
+  api('tourney').then(renderTourney).catch(() => {});
   if (!window.__loop) {
     window.__loop = 1;
     let n = 0;
@@ -123,7 +126,7 @@ async function start() {
 
 /* ---------------- fights ---------------- */
 // The server sends the same fight view whether the rival is a live keeper or an AI one.
-let FIGHT = null, QUEUE = null;
+let FIGHT = null, QUEUE = null, TOUR = null, TENTER = false, TLAST = 0;
 const FT = { id: null, shownTurn: 0, waitUntil: 0, revealUntil: 0, reveal: null, prev: null, deadline: 0, start: 0, oppLockAt: null, locked: null, lastPoll: 0, polling: false };
 const MOVE_TIP = { quick: 'Fast light hit. Beats Dodge, blocked by Guard.', heavy: 'Big hit that lands last. Beats Quick and Feint, dodged by Dodge.', feint: 'Breaks a Guard and staggers. Loses to Quick and Dodge.', guard: 'Blocks Quick, halves Heavy, +1 energy. Broken by Feint.', dodge: 'Avoids Heavy and Feint. Caught by Quick. Not twice in a row.' };
 function setFight(v) {
@@ -160,6 +163,10 @@ async function fightPoll() {
 setInterval(() => {
   if (!S || $('game').hidden) return;
   const t = Date.now();
+  if (TOUR !== undefined) {
+    const mn = TOUR?.mine, hot = mn && (mn.st === 'live' || (t + SKEW > mn.opensAt - 60000 && t + SKEW < mn.closesAt));
+    if (t - TLAST > (hot ? 3000 : 60000)) { TLAST = t; api('tourney').then(() => { renderTourney(); if (TOUR?.mine?.st === 'live' && !FIGHT) fightPoll(); }).catch(() => {}); }
+  }
   if (QUEUE) { if (t - FT.lastPoll > 1000) fightPoll(); renderBelow(); return; }
   if (!FIGHT) return;
   const ph = phase();
@@ -237,9 +244,9 @@ function fightPanel(b, p) {
   const ph = phase(), R = FT.reveal, o = b.opp;
   const pips = (n, c) => `<span class="pips">${Array.from({ length: 10 }, (_, i) => `<i style="background:${i < n ? c : 'transparent'}"></i>`).join('')}</span>`;
   const hist = o.hist?.length ? `Rival's last moves: ${o.hist.map(m => esc(moveLabel(o, m))).join(', ')}` : 'No moves yet.';
-  const head = `<div class="fhead"><span>Turn ${Math.min(b.turn, 12)} of 12</span><span>Your energy ${pips(b.me.en, 'var(--sun)')}</span><span>Rival energy ${pips(o.en, '#e5484d')}</span></div>`;
+  const head = `${b.kind === 'tourney' ? '<p style="margin:10px 0 0"><span class="deathtag">Death match · weekend tournament</span></p>' : ''}<div class="fhead"><span>Turn ${Math.min(b.turn, 12)} of 12</span><span>Your energy ${pips(b.me.en, 'var(--sun)')}</span><span>Rival energy ${pips(o.en, '#e5484d')}</span></div>`;
   const rv = R && (ph === 'reveal' || ph === 'over') ? `<div class="reveal"><div class="vs"><b>${esc(moveLabel(b.me, R.mine))}</b><span>vs</span><b>${esc(moveLabel(o, R.theirs))}</b></div>${R.log.map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
-  if (ph === 'over') return `${rv}<div class="confirm"><h3>${b.over === 'win' ? `${esc(p.name)} wins!` : `${esc(p.name)} is knocked out`}</h3><p>${esc(b.result || '')}</p><div class="actions"><button class="btn" data-act="home">Back to the meadow</button></div></div>`;
+  if (ph === 'over') return `${rv}<div class="confirm"><h3>${b.over === 'win' ? `${esc(p.name)} wins!` : b.over === 'dead' ? `${esc(b.me.name)} has fallen` : `${esc(b.me.name)} is knocked out`}</h3><p>${esc(b.result || '')}</p><div class="actions"><button class="btn" data-act="home">Back to the meadow</button></div></div>`;
   if (ph === 'reveal') return head + rv;
   if (ph === 'wait') return `${head}<div class="confirm"><h3>Locked in${FT.locked && FT.locked.m !== '?' ? ': ' + esc(moveLabel(b.me, FT.locked.m)) : ''}</h3><p id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</p></div>`;
   const started = Date.now() >= FT.start;
@@ -296,12 +303,43 @@ function renderSide() {
   $('graves').innerHTML = S.graves.map(g => `<li><time>${g.cause === 'ran away' ? 'Lost' : g.cause === 'legend' ? 'Legend' : 'Grave'}</time><span><b>${esc(g.name)}</b>, ${esc(g.kind)}, level ${g.lvl}. ${esc(g.epitaph)}</span></li>`).join('');
   $('fast').checked = !!S.fast;
 }
-function render() { if (!S) return; renderScreen(); renderBelow(); renderSide(); }
+const tfmt = t => new Date(t - SKEW).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+function renderTourney() {
+  const el = $('tourney'); if (!el || !S) return;
+  if (document.activeElement && document.activeElement.id === 'tname') return;
+  const T = TOUR; if (!T) { el.innerHTML = '<h2>Weekend tournament</h2><p class="note">The first weekend tournament is coming soon.</p>'; return; }
+  const p = S.pet, sc = T.sched, nowS = now();
+  const name = e => e ? `${esc(e.keeper)}'s ${esc(e.name)}` : 'bye';
+  const sched = `Sign-ups close ${tfmt(sc.close)}. Rounds run from ${tfmt(sc.rounds[0])} to ${tfmt(sc.rounds[sc.rounds.length - 1])}. Title match ${tfmt(sc.title)}. Each fight has a ${Math.round(sc.window / 60000)} minute window to start.`;
+  let body = '';
+  if (T.status === 'signup') {
+    body += `<p class="note">${T.entries.length} entered · prize pool ${T.pool} coins · needs ${T.min} to run.</p>`;
+    if (T.entered) body += `<div class="tbox">You're in with ${esc(T.entries.find(e => e && e.me)?.name || '')}. Keep it healthy and awake for Saturday.<div class="actions"><button class="btn alt" data-tour="withdraw">Withdraw and get ${T.fee} coins back</button></div></div>`;
+    else if (TENTER && p) body += `<div class="tbox warn"><b>If ${esc(p.name)} loses a fight in this tournament, it dies.</b><p class="note">A guardian charm saves it once. Losing because your connection dropped for most of a fight only knocks it out. Winning a death match earns the fallen Kino's trophy and a bloodline egg.</p><div class="row"><input id="tname" maxlength="20" placeholder="Type ${esc(p.name)} to confirm" aria-label="Type your Kino's name to confirm"><button class="btn risk" data-tour="enter">Enter (${T.fee} coins)</button></div><div class="actions"><button class="btn alt" data-tour="cancel">Not now</button></div></div>`;
+    else if (T.champion?.me && p && T.champion.name === p.name) body += `<p class="note">${esc(p.name)} is the champion, so it skips the bracket and defends the title on Sunday night.</p>`;
+    else body += `<div class="actions"><button class="btn risk" data-tour="open" ${p && p.status === 'alive' && p.lvl >= T.lvl && !p.wounds ? '' : 'disabled'}>${p && p.lvl >= T.lvl ? (p.wounds ? 'Heal wounds to enter' : `Enter ${esc(p.name)}`) : `Entry needs level ${T.lvl}`}</button></div>`;
+  } else if (T.status === 'cancelled') body += '<p class="note">This weekend was called off for lack of entries. Fees were refunded. Sign-ups reopen Monday.</p>';
+  const mn = T.mine;
+  if (mn) {
+    const open = mn.st === 'open', live = mn.st === 'live';
+    body += `<div class="tbox warn"><b>${mn.round === 'title' ? 'Title match' : `Round ${mn.round + 1}`}: vs ${name(mn.opp)}</b><p class="note">${live ? 'Fighting now.' : open ? `Window open until ${tfmt(mn.closesAt)}. If only one keeper shows up, that keeper advances and nobody dies.` : `Opens ${tfmt(mn.opensAt)}.`}</p>${open ? `<div class="actions"><button class="btn risk" data-tour="ready" ${mn.ready ? 'disabled' : ''}>${mn.ready ? (mn.oppReady ? 'Starting…' : 'Waiting for your rival…') : 'Fight now'}</button></div>` : ''}${mn.oppReady && !mn.ready ? '<p class="note">Your rival is ready.</p>' : ''}</div>`;
+  }
+  if (T.rounds.length) body += `<h3 style="font-size:16px;margin-top:10px">Bracket</h3>${T.rounds.map((R, i) => `<p class="note" style="margin:6px 0 2px"><b>Round ${i + 1}</b> · ${tfmt(sc.rounds[i])}</p><div class="bracket">${R.map(m => `<div>${m.w === 'a' ? '<b>' : ''}${name(m.a)}${m.w === 'a' ? '</b>' : ''} vs ${m.w === 'b' ? '<b>' : ''}${name(m.b)}${m.w === 'b' ? '</b>' : ''}${m.note && m.note !== 'out' ? ` · ${esc(m.note)}` : ''}${m.st === 'live' ? ' · live now' : ''}</div>`).join('')}</div>`).join('')}`;
+  if (T.title) body += `<div class="tbox"><b>Title match:</b> ${esc(T.title.champ.name)} (champion, ${T.title.champ.streak} week${T.title.champ.streak > 1 ? 's' : ''}) vs ${name(T.title.challenger)}${T.title.result ? `<br>${esc(T.title.result)}` : ''}</div>`;
+  const C = T.champion;
+  body += `<h3 style="font-size:16px;margin-top:10px">Champion</h3><p class="note">${C ? `${esc(C.keeper)}'s ${esc(C.name)} · ${EL[C.sp]} · Lv ${C.lvl} · held ${C.streak} week${C.streak > 1 ? 's' : ''}${C.me ? ' · that\'s you!' : ''}` : 'No champion yet. This weekend\'s winner takes the title.'}</p>`;
+  if (S.comeback > 0) body += `<div class="tbox">Comeback boost ready${S.comeback > 1 ? ` (x${S.comeback})` : ''}. ${p && p.status === 'alive' ? (p.lvl < 15 ? `Raise ${esc(p.name)} straight to level 15.` : `${esc(p.name)} is already 15+, so it gives 100 coins and 5 double-XP fights.`) : 'Hatch or choose a Kino to use it.'}<div class="actions"><button class="btn" data-act="comeback" ${p && p.status === 'alive' ? '' : 'disabled'}>Use comeback boost</button></div></div>`;
+  if (T.hall?.length) body += `<h3 style="font-size:16px;margin-top:10px">Legend Hall</h3><ul class="log">${T.hall.map(h => `<li><time>${esc(h.week)}</time><span>${esc(h.note)}</span></li>`).join('')}</ul>`;
+  if (S.trophies?.length) body += `<p class="note">Your trophies: ${S.trophies.slice(0, 8).map(x => esc(x.name)).join(', ')}</p>`;
+  if (CFG.testTools) body += `<div class="actions"><button class="chip" data-tour="test">Test: run a fast tournament now</button></div>`;
+  el.innerHTML = `<h2>Weekend tournament</h2><p class="note"><span class="deathtag">Death matches</span> Real keepers only. Level ${T.lvl}+, ${T.fee} coins. ${sched}</p>${body}`;
+}
+function render() { if (!S) return; renderScreen(); renderBelow(); renderSide(); renderTourney(); }
 const resetUi = () => { FOOD = REGPICK = BREED = false; };
 
 /* ---------------- input ---------------- */
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-act],[data-ui],[data-move],[data-fight],[data-pick],[data-breed],[data-hatchegg],[data-switch],[data-food],[data-buy],[data-claimq],[data-claimc],[data-warm],[data-region]');
+  const t = e.target.closest('[data-act],[data-ui],[data-move],[data-fight],[data-tour],[data-pick],[data-breed],[data-hatchegg],[data-switch],[data-food],[data-buy],[data-claimq],[data-claimc],[data-warm],[data-region]');
   if (!t || !S) return;
   const d = t.dataset;
   if (d.pick) { pickSp = d.pick; document.querySelectorAll('.pick').forEach(x => x.setAttribute('aria-pressed', x.dataset.pick === pickSp)); return; }
@@ -314,6 +352,17 @@ document.addEventListener('click', async e => {
   if (d.food) { resetUi(); return act('feed', { food: d.food }); }
   if (d.move) return lockMove(d.move);
   if (d.fight) { resetUi(); sceneKey = ''; return fightPost(d.fight); }
+  if (d.tour) {
+    if (d.tour === 'open') { TENTER = true; renderTourney(); return; }
+    if (d.tour === 'cancel') { TENTER = false; renderTourney(); return; }
+    const body = { k: d.tour };
+    if (d.tour === 'enter') body.name = ($('tname')?.value || '').trim();
+    document.activeElement?.blur?.();
+    try { await api('tourney', body); } catch { /* toast shown */ }
+    if (d.tour === 'enter' && TOUR?.entered) TENTER = false;
+    if (d.tour === 'ready') fightPoll();
+    return render();
+  }
   if (d.warm != null) return act('warm', { i: +d.warm });
   if (d.claimq != null) return act('claimQ', { i: +d.claimq });
   if (d.claimc != null) return act('claimC', { i: +d.claimc });

@@ -46,7 +46,7 @@ test('spar to the end: both sides pick, the loser is knocked out, never killed',
   play(S, 'feed', { food: 'Fish' });
   assert.ok(S.battle, 'other actions are blocked mid-fight');
   let t = T0;
-  for (let i = 0; i < 20 && !S.battle.over; i++) { t += 5000; play(S, 'move', { m: i % 2 ? 'quick' : 'guard' }, t); }
+  for (let i = 0; i < 20 && !S.battle.over; i++) { t = Math.max(t + 1000, S.battle.turnAt + 100); play(S, 'move', { m: i % 2 ? 'quick' : 'guard' }, t); }
   assert.ok(S.battle.over, 'a fight ends within 12 turns');
   assert.ok(S.battle.turn <= 13);
   assert.equal(S.pet.wins + S.pet.losses, 1);
@@ -93,7 +93,7 @@ test('ranked fights against an AI keeper give XP past level 15, and the keeper l
   const v = clientView(S);
   assert.equal(v.battle.style, undefined); assert.equal(v.battle.keeper.id, undefined); assert.equal(v.recentKeepers, undefined);
   let t = T0;
-  for (let i = 0; i < 20 && !S.battle.over; i++) { t += 4000; play(S, 'move', { m: 'heavy' }, t); }
+  for (let i = 0; i < 20 && !S.battle.over; i++) { t = Math.max(t + 1000, S.battle.turnAt + 100); play(S, 'move', { m: 'heavy' }, t); }
   assert.ok(S.battle.over);
   if (S.battle.over === 'win') assert.ok(S.pet.lvl > 15 || S.pet.xp > 0, 'XP counts above 15 in ranked');
 });
