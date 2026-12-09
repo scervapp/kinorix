@@ -20,7 +20,7 @@ let run: Run;
 export function initArena(r: Run) { run = r; setInterval(() => { tick().catch(e => console.error('[arena tick]', e.message)); }, 500).unref(); }
 
 /* ---------- views ---------- */
-const pub = (f: Fighter) => ({ name: f.name, sp: f.sp, stage: f.stage, branch: f.branch, lvl: f.lvl, hp: f.hp, max: f.max, en: f.en, cd: f.cd, elderUsed: f.elderUsed, slot: f.slot, hist: f.hist, burn: f.burn, poison: f.poison, root: f.root, stagger: f.stagger, stun: f.stun, lastDodge: f.lastDodge, genes: f.genes, wounds: f.wounds });
+const pub = (f: Fighter) => ({ name: f.name, sp: f.sp, stage: f.stage, branch: f.branch, lvl: f.lvl, hp: f.hp, max: f.max, en: f.en, cd: f.cd, elderUsed: f.elderUsed, slot: f.slot, hist: f.hist, burn: f.burn, poison: f.poison, root: f.root, stagger: f.stagger, stun: f.stun, lastDodge: f.lastDodge, genes: f.genes, wounds: f.wounds, rib: f.rib || [] });
 const moves = (f: Fighter) => (['quick', 'heavy', 'feint', 'guard', 'dodge', f.slot] as Move[]).map(m => ({ m, name: moveName(f, m), cost: cost(f, m), why: blocked(f, m) }));
 /** The same view shape for AI fights and live fights, so the client can't tell them apart. */
 export function aiView(B: any, now: number) {

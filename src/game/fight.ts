@@ -2,6 +2,7 @@
 // Pure functions shared by AI fights (stored in the player's state) and live fights (server rooms).
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ROLE, POW, ELD, adv, powKey, clamp } from './data.js';
+import { topRibbons } from './honors.js';
 
 export type Move = 'quick' | 'heavy' | 'feint' | 'guard' | 'dodge' | 'sig' | 'elder';
 export const MOVES: Move[] = ['quick', 'heavy', 'feint', 'guard', 'dodge', 'sig', 'elder'];
@@ -16,7 +17,7 @@ export interface Fighter {
   hp: number; max: number; en: number; cd: number; elderUsed: boolean; slot: 'sig' | 'elder';
   burn: number; poison: number; regen: number; thorns: number; murk: boolean; stun: boolean;
   root: boolean; stagger: boolean; lastDodge: boolean; hitTaken: number; home?: boolean; grudge?: number;
-  genes?: any; hist: string[];
+  genes?: any; hist: string[]; rib?: { id: string; n: number }[];
 }
 
 /** Build a fighter from a pet (own, rival, wild or another keeper's). */
@@ -30,7 +31,7 @@ export function makeFighter(p: any, o: { home?: boolean; grudge?: number; slot?:
     trust: p.trust ?? 50, bold: p.bold ?? 50, resent: p.resent || 0, hunger: p.hunger ?? 80, wounds,
     hp, max, en: EN_START, cd: 0, elderUsed: false, slot: o.slot || ((p.stage || 0) >= 2 ? 'elder' : 'sig'),
     burn: 0, poison: 0, regen: 0, thorns: 0, murk: false, stun: false, root: false, stagger: false, lastDodge: false, hitTaken: 0,
-    home: o.home, grudge: o.grudge, genes: p.genes, hist: [],
+    home: o.home, grudge: o.grudge, genes: p.genes, hist: [], rib: p.rib || topRibbons(p),
   };
 }
 
