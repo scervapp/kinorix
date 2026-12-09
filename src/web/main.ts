@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { SP, EL, ROLE, REG, POW, ELD, FOODS, QDEF, CGOAL, CMIL, SHOP, GENES, UNL, GLABEL, BEATS, BREED_LVL, STUD_FEE, STUD_REWARD, FREE_CHAT_PER_DAY, need, powKey } from '../game/data';
 import { Game, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
 import { petSvg, eggSvg, backdrop } from './art';
+import { closeupRibbons, rackSvg, fightRibbons, badgeShelf, newHonors } from './honors';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -263,7 +264,7 @@ function fightPanel(b, p) {
   const ph = phase(), R = FT.reveal, o = b.opp;
   const pips = (n, c) => `<span class="pips">${Array.from({ length: 10 }, (_, i) => `<i style="background:${i < n ? c : 'transparent'}"></i>`).join('')}</span>`;
   const hist = o.hist?.length ? `Rival's last moves: ${o.hist.map(m => esc(moveLabel(o, m))).join(', ')}` : 'No moves yet.';
-  const head = `${b.kind === 'tourney' ? '<p style="margin:10px 0 0"><span class="deathtag">Death match · weekend tournament</span></p>' : ''}<div class="fhead"><span>Turn ${Math.min(b.turn, 12)} of 12</span><span>Your energy ${pips(b.me.en, 'var(--sun)')}</span><span>Rival energy ${pips(o.en, '#e5484d')}</span></div>`;
+  const head = `${b.kind === 'tourney' ? '<p style="margin:10px 0 0"><span class="deathtag">Death match · weekend tournament</span></p>' : ''}<div class="fhead"><span>Turn ${Math.min(b.turn, 12)} of 12</span><span>Your energy ${pips(b.me.en, 'var(--sun)')}</span><span>Rival energy ${pips(o.en, '#e5484d')}</span></div>${b.turn <= 1 ? fightRibbons(b.me, o) : ''}`;
   const rv = R && (ph === 'reveal' || ph === 'over') ? `<div class="reveal"><div class="vs"><b>${esc(moveLabel(b.me, R.mine))}</b><span>vs</span><b>${esc(moveLabel(o, R.theirs))}</b></div>${R.log.map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
   if (ph === 'over') return `${rv}<div class="confirm"><h3>${b.over === 'win' ? `${esc(p.name)} wins!` : b.over === 'dead' ? `${esc(b.me.name)} has fallen` : `${esc(b.me.name)} is knocked out`}</h3><p>${esc(b.result || '')}</p><div class="actions"><button class="btn" data-act="home">Back to the meadow</button></div></div>`;
   if (ph === 'reveal') return head + rv;
@@ -358,13 +359,13 @@ function openCloseup() {
   const ex = expr(p.genes, p.lvl), st = gst(p);
   const traits = Object.keys(GENES).map(g => ex[g] !== 'none' && ex[g] !== 'plain' ? `${GLABEL[g]}: ${ex[g]}${ex[g + 'Z'] === 0 ? ' (not grown yet)' : ex[g + 'Z'] < 1 ? ` (${Math.round(ex[g + 'Z'] * 100)}% grown)` : ''}` : '').filter(Boolean);
   const d = document.createElement('div'); d.className = 'closeup'; d.id = 'closeup'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', `${p.name} up close`);
-  d.innerHTML = `<button class="cu-x" data-ui="closeup-x" aria-label="Close">✕</button><div class="cu-pet"><svg viewBox="-10 0 220 205"><g class="bob">${petSvg(p.sp, p.stage, p.branch, st)}</g></svg></div><div class="cu-card"><div class="cu-head"><h2>${esc(p.name)}</h2><button class="btn" data-ui="snap">📸 Save photo</button></div><p class="note">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · Gen ${p.gen || 1} of the ${esc(p.line || p.name)} line${p.wounds ? ` · ${p.wounds} wound${p.wounds > 1 ? 's' : ''}` : ''}${p.champion ? ' · Champion' : ''}</p><p class="note">Record ${p.wins}–${p.losses}. ${traits.length ? traits.join(' · ') : 'No visible traits yet. They grow in as it levels up.'}</p></div>`;
+  d.innerHTML = `<button class="cu-x" data-ui="closeup-x" aria-label="Close">✕</button><div class="cu-pet"><svg viewBox="-10 0 220 205"><g class="bob">${petSvg(p.sp, p.stage, p.branch, st)}</g></svg></div><div class="cu-card"><div class="cu-head"><h2>${esc(p.name)}</h2><button class="btn" data-ui="snap">📸 Save photo</button></div><p class="note">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · Gen ${p.gen || 1} of the ${esc(p.line || p.name)} line${p.wounds ? ` · ${p.wounds} wound${p.wounds > 1 ? 's' : ''}` : ''}${p.champion ? ' · Champion' : ''}</p><p class="note">Record ${p.wins}–${p.losses}. ${traits.length ? traits.join(' · ') : 'No visible traits yet. They grow in as it levels up.'}</p><h3 class="cu-rib">Ribbons</h3>${closeupRibbons(p)}</div>`;
   document.body.appendChild(d);
 }
 async function snapKino() {
   const p = S.pet; if (!p) return;
   const st = gst(p), F = "Fredoka,'Arial Rounded MT Bold',Nunito,Arial,sans-serif";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 400 500"><g transform="translate(0 140)">${backdrop(S.region)}</g><g transform="translate(60 112) scale(1.4)">${petSvg(p.sp, p.stage, p.branch, st)}</g><rect y="400" width="400" height="100" fill="#36194a"/><text x="24" y="440" font-family="${F}" font-weight="700" font-size="26" fill="#fff">${esc(p.name)}</text><text x="24" y="468" font-family="${F}" font-size="14" fill="#e6d6f2">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · ${p.wins}–${p.losses}</text><text x="376" y="476" text-anchor="end" font-family="${F}" font-weight="700" font-size="16" fill="#ffc83d">Kinorix</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 400 500"><g transform="translate(0 140)">${backdrop(S.region)}</g><g transform="translate(60 112) scale(1.4)">${petSvg(p.sp, p.stage, p.branch, st)}</g><rect y="400" width="400" height="100" fill="#36194a"/><text x="24" y="440" font-family="${F}" font-weight="700" font-size="26" fill="#fff">${esc(p.name)}</text><text x="24" y="468" font-family="${F}" font-size="14" fill="#e6d6f2">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · ${p.wins}–${p.losses}</text>${rackSvg(p, 376, 424)}<text x="376" y="476" text-anchor="end" font-family="${F}" font-weight="700" font-size="16" fill="#ffc83d">Kinorix</text></svg>`;
   const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   try { await img.decode(); } catch { return toast('Could not make the photo.'); }
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; c.getContext('2d').drawImage(img, 0, 0, 1080, 1350);
@@ -400,7 +401,8 @@ function renderHud() {
     }
   }
 }
-function render() { if (!S) return; renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); }
+function renderHonors() { const el = $('honors'); if (!el) return; const h = badgeShelf(S); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } newHonors(S).slice(0, 4).forEach((t, i) => setTimeout(() => toast(t), i * 1800)); }
+function render() { if (!S) return; renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); renderHonors(); }
 const resetUi = () => { FOOD = REGPICK = BREED = false; };
 
 /* ---------------- input ---------------- */
