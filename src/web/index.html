@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kinorix</title>
-<meta name="description" content="Raise an AI pet that remembers how you treat it. Battle, breed and build a bloodline with other players.">
+<meta name="description" content="Raise a Kino that remembers how you treat it. Battle, breed and build a bloodline with other players.">
 <meta name="theme-color" content="#4b2a63">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -15,8 +15,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE occasion: a toy, warm and a little tender
-   IDEA a pocket handheld pet toy, plum shell, meadow screen
-   PICTURE the live pet in its meadow, drawn from its mood, stage and care
+   IDEA a pocket handheld Kino toy, plum shell, meadow screen
+   PICTURE the live Kino in its meadow, drawn from its mood, stage and care
    COLOUR plum shell, sunflower buttons, meadow greens; page lilac by day, deep plum at night
    TYPE Fredoka display + Nunito text
    LAYOUT device left, chat and personality right; stacked on phones: screen, meters, buttons, chat */
@@ -53,6 +53,20 @@ button,input{font:inherit}
 .bar{height:12px;border-radius:7px;background:rgba(255,255,255,.16);overflow:hidden}
 .bar b{display:block;height:100%;border-radius:7px;transition:width .4s}
 .meters span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums}
+.keeper{font-size:11px;color:#6b4f7a;font-weight:700}
+.fhead{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:space-between;color:#e3d6ec;font-size:13px;margin-top:12px}
+.pips{display:inline-flex;gap:2px;vertical-align:middle;margin-left:4px}.pips i{width:7px;height:10px;border-radius:2px;border:1px solid #b79fcc}
+.ftimer{height:8px;border-radius:5px;background:rgba(255,255,255,.12);margin-top:10px;overflow:hidden}.ftimer b{display:block;height:100%;width:100%;background:var(--sun);transition:width .25s linear}
+.note.fline{color:#e3d6ec;margin:6px 0 0}
+.moves{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}
+.move{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;min-height:64px;padding:8px 12px;border:0;border-radius:14px;background:var(--sun);color:#2a1238;cursor:pointer;box-shadow:0 3px 0 var(--sunD);font:inherit}
+.move b{font-size:15px}.move small{font-size:12px;opacity:.85}.move .tip{opacity:.7;line-height:1.25}
+.move:disabled{opacity:.45;cursor:not-allowed}.move:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 var(--sunD)}
+.reveal{background:rgba(255,255,255,.1);border-radius:16px;padding:10px 14px;margin-top:12px;color:#f2eaf6}
+.reveal .vs{display:flex;gap:10px;align-items:center;justify-content:center;font-size:17px;margin-bottom:6px}.reveal .vs span{opacity:.6;font-size:13px}
+.reveal p{margin:2px 0;font-size:14px;color:#e3d6ec}
+.hitfx{animation:hitfx .5s ease 2}@keyframes hitfx{0%,100%{transform:translateX(0)}30%{transform:translateX(-6px)}60%{transform:translateX(5px)}}
+@media (prefers-reduced-motion:reduce){.hitfx{animation:none}}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .btn{min-height:46px;padding:0 18px;border:0;border-radius:999px;background:var(--sun);color:#2a1238;font-weight:700;cursor:pointer;box-shadow:0 4px 0 var(--sunD);flex:1 1 auto}
 .btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--sunD)}
@@ -125,15 +139,15 @@ button,input{font:inherit}
 <header class="band top">
   <div>
     <h1>Kinorix</h1>
-    <p>Raise a pet that remembers. Sparring is safe. Neglect and blood matches are not.</p>
+    <p>Raise a Kino that remembers. Everyday fights end in a knockout. Neglect and the weekend tournament do not forgive.</p>
   </div>
   <div class="toggles">
-    <span id="tools" class="toggles" hidden><label class="chip" for="fast"><input type="checkbox" id="fast"> Test speed: 1 minute = 1 hour</label><button class="chip" data-act="tlvl">Test: +5 pet levels</button><button class="chip" data-act="tpl">Test: +10 player levels</button><button class="chip" data-act="tcoin">Test: +200 coins</button></span>
+    <span id="tools" class="toggles" hidden><label class="chip" for="fast"><input type="checkbox" id="fast"> Test speed: 1 minute = 1 hour</label><button class="chip" data-act="tlvl">Test: +5 Kino levels</button><button class="chip" data-act="tpl">Test: +10 player levels</button><button class="chip" data-act="tcoin">Test: +200 coins</button></span>
     <button class="chip" id="installBtn" hidden>Add to home screen</button>
   </div>
 </header>
 <main class="band grid">
-  <section class="device" aria-label="Your pet">
+  <section class="device" aria-label="Your Kino">
     <div class="screen" id="screen"></div>
     <div id="below"></div>
   </section>
@@ -143,7 +157,7 @@ button,input{font:inherit}
       <h2 id="chatTitle">Talk</h2>
       <div class="chat" id="chat" aria-live="polite"></div>
       <form class="chatform" id="chatform">
-        <input id="say" autocomplete="off" placeholder="Say something to your pet" maxlength="240">
+        <input id="say" autocomplete="off" placeholder="Say something to your Kino" maxlength="240">
         <button class="btn" id="send">Send</button>
       </form>
       <p class="note" id="aiNote"></p>
@@ -158,7 +172,7 @@ button,input{font:inherit}
     <section class="panel" id="shop"></section>
     <section class="panel" id="family" hidden></section>
     <section class="panel" id="gravesP" hidden>
-      <h2>Graves and lost pets</h2>
+      <h2>Graves and lost Kinos</h2>
       <ul class="log" id="graves"></ul>
     </section>
   </aside>

@@ -1,7 +1,7 @@
 {
   "name": "Kinorix",
   "short_name": "Kinorix",
-  "description": "Raise an AI pet that remembers how you treat it.",
+  "description": "Raise a Kino that remembers how you treat it.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
