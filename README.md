@@ -1,3 +1,85 @@
 # Kinorix
 
-Web alpha in progress.
+Raise an AI pet that remembers how you treat it. Battle, breed and build a bloodline with other players.
+This is the **web alpha**: a phone-friendly web app (installable to the home screen) backed by a game server
+that decides every coin, battle, death and egg. iOS and Android wrappers come later on the same server.
+
+## How it fits together
+
+```
+browser (src/web)  ──intents──▶  game server (src/server)  ──▶  Supabase Postgres
+  shows state                     runs the rules (src/game)        player saves, public pets,
+  never decides outcomes          on the server clock              inbox, event log, coin ledger
+                                  calls Claude for pet chat
+```
+
+- `src/game/` is the prototype's rules, ported to TypeScript. The server runs every change here; the client only
+  imports it for display and to move the meters smoothly between server replies.
+- Each player's save is one JSON row (`player_state`) with a version number, so two tabs can't overwrite each other.
+- Other players' pets are read from `public_pets` (arena opponents, breeding partners). Results for the other
+  player (an arena defense, a stud fee) go through `inbox` and are applied the next time they load.
+- Everything important is written to `event_log` with permanent pet IDs, and coin changes to `coin_ledger`.
+- An hourly copy of every save goes to `state_history`, and `npm run restore` brings back a lost pet.
+
+## What's in the alpha
+
+Everything in prototype v8, now multiplayer and server-run: four starters, care meters on the server clock (offline
+time counts, up to 14 days), food likes and dislikes, foraging regions, sparring, blood matches with permanent death,
+graves and AI epitaphs, rivals, genes with growth and mutation, eggs and family trees, levels to 50, elders and
+legends, the coin shop, daily tasks and supplies, and a real community pantry shared by all players.
+
+New for multiplayer:
+- **Accounts:** guest play (one tap), Google, or an email link, through Supabase Auth. 18+ gate at sign-up.
+- **Arena (async PvP):** challenge another player's pet within 3 levels. Their pet fights on its own. Arena blood
+  matches can kill the attacker's pet; the defender can only be wounded.
+- **Cross-player breeding:** turn on "Open to other keepers" for a level 20+ pet. Others pay 100 coins to breed with
+  it and you get 60. If there aren't enough real studs yet, wild champions fill the list.
+- **Pet chat** through Claude (Haiku 5.5 by default), 20 free messages a day per player, with a word filter on what
+  players send and what pets say, plus safety rules in the prompt. Without an API key pets use canned lines.
+- **Installable:** web app manifest, icons and a service worker; an "Add to home screen" button appears where supported.
+
+Not in yet (next steps from the ship-fast plan): Stripe shop for real money, web push, analytics, Flow art cutouts
+(see "Art" below), VIP.
+
+## Run it locally (no accounts needed)
+
+```bash
+npm install
+npm run dev        # server on :8787, web on http://localhost:5173
+npm test           # rules tests
+```
+
+With no Supabase keys the server runs in **dev mode**: sign-in is skipped, saves go to `.data/dev-db.json`,
+and the test buttons (fast time, +levels, +coins) are on. Open a private window to play as a second player.
+
+## Go live
+
+1. **Supabase database.** In the Supabase dashboard for project `mqvfhnvkvmersrrsfcxd`, open SQL Editor and run
+   `supabase/migrations/0001_init.sql`.
+2. **Supabase auth.** Authentication → Sign In / Providers: turn on **Anonymous sign-ins** (for guests) and
+   **Email**. For Google, add a Google OAuth client. Under URL Configuration set the Site URL to your game's URL.
+3. **Host the server** (Railway, Fly.io or Render; the `Dockerfile` works on all three). Set these variables there:
+   - `SUPABASE_URL` = `https://mqvfhnvkvmersrrsfcxd.supabase.co`
+   - `SUPABASE_ANON_KEY` (Project Settings → API; public, safe in the browser)
+   - `SUPABASE_SERVICE_ROLE_KEY` (Project Settings → API; **secret**, server only)
+   - `ANTHROPIC_API_KEY` (console.anthropic.com; secret, server only)
+   - `HCAPTCHA_SITE_KEY` if captcha protection is on in Supabase Auth (the public site key from your hCaptcha dashboard;
+     the secret key goes only in Supabase's Attack Protection settings)
+4. Open the URL on your phone, sign in as a guest, and use the browser's "Add to Home Screen".
+5. **Backups.** Supabase Pro keeps daily backups. For your own copy, run `npm run backup` nightly (for example a
+   scheduled job on the host with the same variables).
+
+Restore a pet: `npm run restore -- <user_id>` lists saved copies; `npm run restore -- <user_id> <copy_id> <pet_id>`
+brings one pet back without touching the rest of the save.
+
+## Art
+
+The pets are drawn as layers (body, pattern, tail, wings, horns, crest, breath, scars, bandages, mood) in
+`src/web/art.ts`. When the matching-pose Flow cutouts are ready (transparent PNG or WebP, one per base and stage),
+put them in `src/web/public/art/` and list them in `CUTOUTS` in `art.ts`; they replace the body layer and the gene and
+state layers keep drawing on top.
+
+## Tuning
+
+Numbers live in `src/game/data.ts` (shop prices, stud fee and reward, chat cap, unlock levels) and the rules in
+`src/game/engine.ts`. Run `npm test` after changes.

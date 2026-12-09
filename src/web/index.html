@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kinorix</title>
+<meta name="description" content="Raise an AI pet that remembers how you treat it. Battle, breed and build a bloodline with other players.">
+<meta name="theme-color" content="#4b2a63">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a toy, warm and a little tender
+   IDEA a pocket handheld pet toy, plum shell, meadow screen
+   PICTURE the live pet in its meadow, drawn from its mood, stage and care
+   COLOUR plum shell, sunflower buttons, meadow greens; page lilac by day, deep plum at night
+   TYPE Fredoka display + Nunito text
+   LAYOUT device left, chat and personality right; stacked on phones: screen, meters, buttons, chat */
+:root{color-scheme:light dark;--bg:light-dark(#efe5f4,#170f1d);--ink:light-dark(#22152b,#f2eaf6);--muted:light-dark(#6b5a75,#b9a8c4);--panel:light-dark(#ffffff,#251a2e);--line:light-dark(#dccde6,#3a2c45);--shell:#4b2a63;--shell2:#36194a;--sun:#ffc83d;--sunD:#e0a412;--leaf:#5fae4f;--red:#e5484d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:600;letter-spacing:-.01em;margin:0}
+h1{font-size:clamp(32px,4vw,44px);line-height:1.05}
+h2{font-size:20px;margin-bottom:10px}
+button,input{font:inherit}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;max-width:1240px;margin:0 auto;padding-bottom:0}
+.top p{margin:4px 0 0;color:var(--muted)}
+.toggles{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:999px;background:var(--panel);border:1px solid var(--line);cursor:pointer;color:var(--ink)}
+.chip input{width:18px;height:18px;accent-color:var(--shell)}
+.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:24px;max-width:1240px;margin:0 auto;align-items:start}
+.device{background:linear-gradient(160deg,var(--shell),var(--shell2));border-radius:40px;padding:18px 18px 22px;box-shadow:inset 0 2px 0 rgba(255,255,255,.18),0 10px 0 #2a1238}
+.screen{position:relative;border-radius:22px;overflow:hidden;background:#cfe9f7;border:6px solid #1e0f29;aspect-ratio:400/260}
+.screen svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{position:absolute;left:12px;top:10px;right:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.tag{background:rgba(255,255,255,.88);color:#22152b;border-radius:12px;padding:3px 10px;font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bubble{position:absolute;left:12px;bottom:12px;max-width:52%;background:#fff;color:#22152b;border-radius:16px 16px 16px 4px;padding:8px 12px;font-size:14px;line-height:1.35;box-shadow:0 2px 0 rgba(0,0,0,.15);opacity:0;transition:opacity .25s}
+.bubble.on{opacity:1}
+.hp{position:absolute;top:10px;left:12px;right:12px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.hp div{background:rgba(255,255,255,.9);color:#22152b;border-radius:12px;padding:4px 10px;font-size:13px;font-weight:700}
+.hp i{display:block;height:8px;border-radius:5px;background:#e8dfe0;margin-top:3px;overflow:hidden}
+.hp b{display:block;height:100%;background:var(--leaf);transition:width .3s}
+.hp small{display:block;font-size:12px;color:#7a2a35;min-height:0}
+.meters{display:grid;grid-template-columns:auto minmax(0,1fr) 3ch;gap:6px 12px;align-items:center;margin:16px 4px 4px;color:#f2eaf6;font-size:14px}
+.bar{height:12px;border-radius:7px;background:rgba(255,255,255,.16);overflow:hidden}
+.bar b{display:block;height:100%;border-radius:7px;transition:width .4s}
+.meters span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.btn{min-height:46px;padding:0 18px;border:0;border-radius:999px;background:var(--sun);color:#2a1238;font-weight:700;cursor:pointer;box-shadow:0 4px 0 var(--sunD);flex:1 1 auto}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--sunD)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.btn.alt{background:#efe2fb;box-shadow:0 4px 0 #b79fcc}
+.btn.risk{background:#5b1f2a;color:#ffd9de;box-shadow:0 4px 0 #2e0d14}
+.btn:focus-visible,.chip:focus-within,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.hatch{color:#f2eaf6}
+.picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.pick{background:rgba(255,255,255,.08);border:2px solid transparent;border-radius:18px;padding:8px;color:#f2eaf6;cursor:pointer;text-align:center}
+.pick[aria-pressed=true]{border-color:var(--sun);background:rgba(255,200,61,.14)}
+.pick svg{width:100%;height:auto;display:block}
+.pick b{font-family:Fredoka,sans-serif;font-weight:600}
+.pick small{display:block;color:#cdbcd8;font-size:13px;line-height:1.3}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row input{flex:1 1 160px;min-height:46px;border-radius:14px;border:2px solid #7b5a92;background:#fff;color:#22152b;padding:0 14px;font-size:16px}
+.side{display:grid;gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:18px}
+.chat{display:flex;flex-direction:column;gap:8px;height:260px;overflow-y:auto;padding-right:4px;margin-bottom:10px}
+.msg{max-width:85%;padding:8px 12px;border-radius:16px;line-height:1.4;overflow-wrap:anywhere}
+.msg.you{align-self:flex-end;background:var(--shell);color:#fff;border-bottom-right-radius:4px}
+.msg.pet{align-self:flex-start;background:light-dark(#f3ecf8,#33253e);border-bottom-left-radius:4px}
+.note{color:var(--muted);font-size:13px;margin:6px 0 0}
+.chatform{display:flex;gap:8px}
+.chatform input{flex:1;min-height:46px;border-radius:14px;border:1px solid var(--line);background:light-dark(#fff,#1d1424);color:var(--ink);padding:0 14px;font-size:16px}
+.chatform .btn{flex:none}
+.trait{display:grid;grid-template-columns:5.5em minmax(0,1fr) 5.5em;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.trait span:last-child{text-align:right}
+.track{position:relative;height:10px;border-radius:6px;background:light-dark(#eadff1,#3a2c45)}
+.track b{position:absolute;top:-4px;width:18px;height:18px;border-radius:50%;background:var(--shell);border:3px solid var(--sun);transform:translateX(-50%);transition:left .4s}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(7em,1fr));gap:10px;margin-top:12px}
+.facts div{background:light-dark(#f6f0fa,#2e2238);border-radius:14px;padding:8px 12px}
+.facts small{display:block;color:var(--muted);font-size:13px}
+.facts strong{font-family:Fredoka,sans-serif;font-size:20px;font-weight:600;white-space:nowrap}
+.log{list-style:none;margin:0;padding:0;max-height:220px;overflow-y:auto;font-size:14px}
+.pets{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.pets li{display:flex;gap:10px;align-items:center;justify-content:space-between;background:light-dark(#f6f0fa,#2e2238);border-radius:14px;padding:8px 12px;flex-wrap:wrap}
+.pets .btn{flex:none;min-height:40px;padding:0 14px;font-size:14px}
+.confirm{background:rgba(255,255,255,.08);border-radius:18px;padding:14px;color:#f2eaf6;margin-top:16px}
+.confirm h3{font-size:18px;margin-bottom:6px}
+.confirm p{margin:0 0 10px;color:#e3d6ec}
+.mates{display:grid;gap:8px;margin:10px 0}
+.mate{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.08);border-radius:14px;padding:8px 10px;flex-wrap:wrap}
+.mate svg{width:52px;height:52px;flex:none}
+.mate div{flex:1 1 140px}
+.mate .btn{flex:none}
+.stat{color:#e3d6ec;font-size:14px;margin:8px 4px 0;min-height:1.5em}
+.log li{padding:6px 0;border-bottom:1px solid var(--line);display:flex;gap:10px}
+.log time{color:var(--muted);white-space:nowrap;flex:none;width:4.5em}
+.foot{max-width:1240px;margin:0 auto;color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.link{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;min-height:44px;padding:0 4px}
+.bob{animation:bob 2.4s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-4px)}}
+@media(prefers-reduced-motion:reduce){.bob{animation:none}.bubble,.bar b,.track b,.hp b{transition:none}}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.picks{grid-template-columns:repeat(2,minmax(0,1fr))}.device{border-radius:28px;padding:12px 12px 16px}.picks small{display:none}.meters{font-size:13px}.btn{padding:0 14px}}
+</style>
+<style>
+.gate{max-width:520px;margin:6vh auto;padding:28px;background:var(--panel);border:1px solid var(--line);border-radius:24px}
+.gate h1{margin-bottom:8px} .gate p{color:var(--muted)} .gate .row{margin-top:14px} .gate label{display:flex;gap:10px;align-items:flex-start;margin:14px 0}
+.gate input[type=email],.gate input[type=text]{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);padding:0 12px;background:transparent;color:inherit}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#22152b;color:#fff;padding:10px 16px;border-radius:12px;z-index:9;max-width:90vw}
+.foot a{color:var(--muted)}
+.err{color:#e5484d}
+</style>
+</head>
+<body>
+<div id="gate" class="gate" hidden></div>
+<div id="game" hidden>
+<header class="band top">
+  <div>
+    <h1>Kinorix</h1>
+    <p>Raise a pet that remembers. Sparring is safe. Neglect and blood matches are not.</p>
+  </div>
+  <div class="toggles">
+    <span id="tools" class="toggles" hidden><label class="chip" for="fast"><input type="checkbox" id="fast"> Test speed: 1 minute = 1 hour</label><button class="chip" data-act="tlvl">Test: +5 pet levels</button><button class="chip" data-act="tpl">Test: +10 player levels</button><button class="chip" data-act="tcoin">Test: +200 coins</button></span>
+    <button class="chip" id="installBtn" hidden>Add to home screen</button>
+  </div>
+</header>
+<main class="band grid">
+  <section class="device" aria-label="Your pet">
+    <div class="screen" id="screen"></div>
+    <div id="below"></div>
+  </section>
+  <aside class="side">
+    <section class="panel" id="roster"></section>
+    <section class="panel">
+      <h2 id="chatTitle">Talk</h2>
+      <div class="chat" id="chat" aria-live="polite"></div>
+      <form class="chatform" id="chatform">
+        <input id="say" autocomplete="off" placeholder="Say something to your pet" maxlength="240">
+        <button class="btn" id="send">Send</button>
+      </form>
+      <p class="note" id="aiNote"></p>
+    </section>
+    <section class="panel" id="persona"></section>
+    <section class="panel">
+      <h2>Memories</h2>
+      <ul class="log" id="log"></ul>
+    </section>
+    <section class="panel" id="tasks"></section>
+    <section class="panel" id="nursery"></section>
+    <section class="panel" id="shop"></section>
+    <section class="panel" id="family" hidden></section>
+    <section class="panel" id="gravesP" hidden>
+      <h2>Graves and lost pets</h2>
+      <ul class="log" id="graves"></ul>
+    </section>
+  </aside>
+</main>
+<footer class="band foot">
+  <span id="who"></span>
+  <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a>
+  <button class="link" id="signout">Sign out</button>
+</footer>
+</div>
+<script type="module" src="/main.ts"></script>
+</body>
+</html>
