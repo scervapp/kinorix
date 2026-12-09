@@ -97,3 +97,11 @@ export const need = (l: number) => 15 + l * 10 + (l >= 30 ? (l - 29) * 40 : 0);
 export const clamp = (v: number, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 export const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 export const pick = <T>(a: T[]): T => a[(Math.random() * a.length) | 0];
+
+/** Coin packs sold for real money through Stripe. [coins, price in US cents, name]. PLACEHOLDER prices: change freely. */
+export const COIN_PACKS: Record<string, [number, number, string]> = {
+  pouch: [200, 199, 'Pouch of coins'],
+  bag: [550, 499, 'Bag of coins'],
+  chest: [1200, 999, 'Chest of coins'],
+  hoard: [2600, 1999, 'Hoard of coins'],
+};

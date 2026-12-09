@@ -8,6 +8,8 @@ export interface Loaded { state: any; version: number }
 export interface PubPet { pet_id: string; owner_id: string; owner_name: string; lvl: number; sp: string; stud: boolean; alive: boolean; snapshot: any; updated_at?: string }
 export interface InboxItem { id: number; user_id: string; kind: string; data: any; created_at?: string }
 
+export interface Purchase { session_id: string; user_id: string; pack: string; coins: number; amount_cents: number; currency: string; status: string; teen: boolean; parent_ok: boolean; payment_intent: string | null; livemode: boolean; created_at?: string; paid_at?: string | null }
+
 export interface Store {
   kind: string;
   load(uid: string): Promise<Loaded | null>;
@@ -27,6 +29,14 @@ export interface Store {
   /** Shared records (tournament, champion). put saves only if the stored version equals `version` (0 = new). */
   kvGet(key: string): Promise<{ value: any; version: number } | null>;
   kvPut(key: string, value: any, version: number): Promise<boolean>;
+  /* Real-money purchases (Stripe). Coins are only granted by purchaseGrant, once per session. */
+  purchaseCreate(row: Purchase): Promise<void>;
+  purchaseGet(sessionId: string): Promise<Purchase | null>;
+  /** Purchases since `since` (ISO time) that are paid, or still open and created after `openSince`. */
+  purchasesSince(uid: string, since: string, openSince: string): Promise<Purchase[]>;
+  purchaseGrant(sessionId: string, paymentIntent: string | null, parentOk: boolean, amountCents: number): Promise<boolean>;
+  purchaseExpire(sessionId: string): Promise<void>;
+  purchaseRevoke(paymentIntent: string, status: 'refunded' | 'disputed'): Promise<boolean>;
 }
 
 /* ---------------- Supabase ---------------- */
@@ -88,6 +98,19 @@ export class SupabaseStore implements Store {
     const r = this.ok(await this.db.from('game_kv').update({ value, version: version + 1, updated_at: new Date().toISOString() }).eq('key', key).eq('version', version).select('key'), 'kvPut');
     return (r as any[]).length === 1;
   }
+  async purchaseCreate(row: Purchase) { this.ok(await this.db.from('purchases').insert(row), 'purchaseCreate'); }
+  async purchaseGet(sessionId: string) { return this.ok(await this.db.from('purchases').select('*').eq('session_id', sessionId).maybeSingle(), 'purchaseGet') as Purchase | null; }
+  async purchasesSince(uid: string, since: string, openSince: string) {
+    const r = await this.db.from('purchases').select('*').eq('user_id', uid).gte('created_at', since).in('status', ['paid', 'open']);
+    return (this.ok(r, 'purchasesSince') as Purchase[]).filter(x => x.status === 'paid' || new Date(x.created_at!) >= new Date(openSince));
+  }
+  async purchaseGrant(sessionId: string, paymentIntent: string | null, parentOk: boolean, amountCents: number) {
+    return !!this.ok(await this.db.rpc('grant_purchase', { p_session: sessionId, p_pi: paymentIntent, p_parent_ok: parentOk, p_amount: amountCents }), 'purchaseGrant');
+  }
+  async purchaseExpire(sessionId: string) { this.ok(await this.db.from('purchases').update({ status: 'expired' }).eq('session_id', sessionId).eq('status', 'open'), 'purchaseExpire'); }
+  async purchaseRevoke(paymentIntent: string, status: 'refunded' | 'disputed') {
+    return !!this.ok(await this.db.rpc('revoke_purchase', { p_pi: paymentIntent, p_status: status }), 'purchaseRevoke');
+  }
 }
 
 /* ---------------- Memory (local dev; saved to .data/dev-db.json) ---------------- */
@@ -124,6 +147,26 @@ export class MemoryStore implements Store {
     const kv = ((this.d as any).kv ||= {}), cur = kv[key];
     if ((cur ? cur.version : 0) !== version) return false;
     kv[key] = { value: structuredClone(value), version: version + 1 }; this.flush(); return true;
+  }
+  private get buys(): Record<string, Purchase> { return ((this.d as any).purchases ||= {}); }
+  async purchaseCreate(row: Purchase) { if (this.buys[row.session_id]) throw new Error('duplicate'); this.buys[row.session_id] = { ...row, created_at: row.created_at || new Date().toISOString() }; this.flush(); }
+  async purchaseGet(sessionId: string) { const r = this.buys[sessionId]; return r ? { ...r } : null; }
+  async purchasesSince(uid: string, since: string, openSince: string) {
+    return Object.values(this.buys).filter(r => r.user_id === uid && r.created_at! >= since && (r.status === 'paid' || (r.status === 'open' && r.created_at! >= openSince)));
+  }
+  async purchaseGrant(sessionId: string, paymentIntent: string | null, parentOk: boolean, amountCents: number) {
+    const r = this.buys[sessionId];
+    if (!r || !['open', 'expired'].includes(r.status) || r.amount_cents !== amountCents) return false;
+    Object.assign(r, { status: 'paid', paid_at: new Date().toISOString(), payment_intent: paymentIntent, parent_ok: parentOk });
+    await this.sendInbox([{ userId: r.user_id, kind: 'purchase', data: { coins: r.coins, pack: r.pack, session: r.session_id } }]);
+    return true;
+  }
+  async purchaseExpire(sessionId: string) { const r = this.buys[sessionId]; if (r && r.status === 'open') { r.status = 'expired'; this.flush(); } }
+  async purchaseRevoke(paymentIntent: string, status: 'refunded' | 'disputed') {
+    const r = Object.values(this.buys).find(x => x.payment_intent === paymentIntent && x.status === 'paid'); if (!r) return false;
+    r.status = status;
+    await this.sendInbox([{ userId: r.user_id, kind: 'refund', data: { coins: r.coins, pack: r.pack, session: r.session_id } }]);
+    return true;
   }
   async snapshot(uid: string, state: any, version: number) { this.d.history.push({ user_id: uid, state, version, created_at: new Date().toISOString() }); this.flush(); }
 }

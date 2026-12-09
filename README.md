@@ -85,6 +85,30 @@ and the test buttons (fast time, +levels, +coins) are on. Open a private window 
 Restore a pet: `npm run restore -- <user_id>` lists saved copies; `npm run restore -- <user_id> <copy_id> <pet_id>`
 brings one pet back without touching the rest of the save.
 
+## Coin packs (Stripe)
+
+Players buy coins with real money through Stripe Checkout. Prices live in `COIN_PACKS` in `src/game/data.ts`
+(placeholders). How it stays safe:
+
+- The browser only asks for a checkout link. Coins are granted only after the server checks the payment with Stripe:
+  a signed webhook (`POST /api/stripe/webhook`), or a direct read of the session when the player comes back.
+- Each Stripe session can grant coins once (`grant_purchase()` in `supabase/migrations/0004_purchases.sql`).
+  A full refund or a dispute takes the coins back (never below zero).
+- Guests must save an email account before buying. Under-18 players need a parent or guardian to tick approval in the
+  game and again on the Stripe page, and can spend at most `TEEN_MONTHLY_CAP_USD` ($25) per calendar month.
+- No loot boxes: every pack is a fixed number of coins.
+
+Setup: run `0004_purchases.sql` in the Supabase SQL editor, then set on the host:
+
+- `STRIPE_SECRET_KEY` (Stripe → Developers → API keys; `sk_test_...` while testing; **secret**)
+- `STRIPE_WEBHOOK_SECRET` (Stripe → Workbench → Webhooks → your endpoint → signing secret `whsec_...`; **secret**).
+  Endpoint URL `https://playkinorix.com/api/stripe/webhook`, payload **Snapshot**, events
+  `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`,
+  `charge.refunded`, `charge.dispute.created`.
+- Optional `PUBLIC_URL` (where Stripe sends players back; defaults to `https://CANONICAL_HOST`).
+
+Without both Stripe variables the shop shows "coming soon". In test mode the shop shows the test card number.
+
 ## Art
 
 The pets are drawn as layers (body, pattern, tail, wings, horns, crest, breath, scars, bandages, mood) in
