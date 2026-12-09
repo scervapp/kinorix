@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { SP, EL, ROLE, REG, POW, ELD, FOODS, QDEF, CGOAL, CMIL, SHOP, GENES, UNL, GLABEL, BEATS, BREED_LVL, STUD_FEE, STUD_REWARD, FREE_CHAT_PER_DAY, need, powKey } from '../game/data';
 import { Game, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
 import { petSvg, eggSvg, backdrop } from './art';
+import { audio } from './audio';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -18,7 +19,7 @@ async function api(path, body) {
   const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + TOKEN }, body: body ? JSON.stringify(body) : undefined });
   const d = await r.json().catch(() => ({}));
   if (r.status === 401) { await signOut(); throw new Error('signed out'); }
-  if (!r.ok) { toast(d.error || 'Something went wrong.'); throw new Error(d.error || r.status); }
+  if (!r.ok) { audio.error(); toast(d.error || 'Something went wrong.'); throw new Error(d.error || r.status); }
   if (d.state) { S = d.state; PANTRY = d.pantryTotal || 0; SKEW = (d.now || Date.now()) - Date.now(); }
   if ('fight' in d) setFight(d.fight);
   if ('queue' in d) QUEUE = d.queue || null;
@@ -30,7 +31,7 @@ async function api(path, body) {
 async function act(k, a = {}) {
   if (busy && k !== 'move') return;
   busy = true;
-  try { await api('act', { k, a }); } catch { /* toast shown */ } finally { busy = false; }
+  try { await api('act', { k, a }); audio.action(k, S); } catch { /* toast shown */ } finally { busy = false; }
   if (!S.ageOk) return showSetup();
   render();
 }
@@ -123,7 +124,7 @@ async function start() {
       const before = S.pet && S.pet.status;
       new Game(S, { now: now(), pantryTotal: PANTRY, testTools: CFG.testTools }).advance(); // display only; the server is the authority
       if (S.pet && S.pet.status !== before) sceneKey = '';
-      renderScreen(); renderBelow(); renderHud(); if (++n % 5 === 0) renderSide();
+      renderScreen(); renderBelow(); renderHud(); audio.watch(S, FIGHT, QUEUE); if (++n % 5 === 0) renderSide();
       if (n % 60 === 0 && !busy) api('state').then(render).catch(() => {});
       if (Date.now() > bubbleT) $('bubble')?.classList.remove('on');
     }, 1000);
@@ -138,6 +139,7 @@ let FIGHT = null, QUEUE = null, TOUR = null, TENTER = false, TLAST = 0;
 const FT = { id: null, shownTurn: 0, waitUntil: 0, revealUntil: 0, reveal: null, prev: null, deadline: 0, start: 0, oppLockAt: null, locked: null, lastPoll: 0, polling: false };
 const MOVE_TIP = { quick: 'Fast light hit. Beats Dodge, blocked by Guard.', heavy: 'Big hit that lands last. Beats Quick and Feint, dodged by Dodge.', feint: 'Breaks a Guard and staggers. Loses to Quick and Dodge.', guard: 'Blocks Quick, halves Heavy, +1 energy. Broken by Feint.', dodge: 'Avoids Heavy and Feint. Caught by Quick. Not twice in a row.' };
 function setFight(v) {
+  audio.fight(v, v?.last?.revealIn || 0);
   if (!v) { FIGHT = null; FT.id = null; FT.locked = null; return; }
   const t = Date.now();
   if (v.id !== FT.id) { if (!v.over) setTab('home'); FT.id = v.id; FT.shownTurn = v.last?.turn || 0; FT.waitUntil = FT.revealUntil = 0; FT.reveal = v.last; FT.prev = null; FT.locked = null; }
@@ -159,7 +161,7 @@ async function fightPost(k, a = {}) {
 }
 async function lockMove(m) {
   if (!FIGHT || phase() !== 'pick') return;
-  FT.locked = { turn: FIGHT.turn, m }; renderBelow();
+  FT.locked = { turn: FIGHT.turn, m }; audio.lock(); renderBelow();
   await fightPost('move', { m });
 }
 async function fightPoll() {
@@ -184,7 +186,7 @@ setInterval(() => {
     else if (!live && t > FT.deadline + 3500 && t - FT.lastPoll > 3000) fightPoll();
   }
   const bar = $('ftimer');
-  if (bar) { const left = Math.max(0, FT.deadline - t); bar.style.width = (left / 15000) * 100 + '%'; bar.style.background = left < 5000 ? '#e5484d' : 'var(--sun)'; const n = $('fsecs'); if (n) n.textContent = Math.ceil(left / 1000) + 's'; }
+  if (bar) { const left = Math.max(0, FT.deadline - t); bar.style.width = (left / 15000) * 100 + '%'; bar.style.background = left < 5000 ? '#e5484d' : 'var(--sun)'; const n = $('fsecs'); if (n) n.textContent = Math.ceil(left / 1000) + 's'; if (ph === 'pick' && Date.now() >= FT.start) audio.tick(Math.ceil(left / 1000)); }
   const ol = $('fopp'); if (ol) ol.textContent = oppLocked() ? 'Rival locked in' : 'Rival is choosing…';
   renderScreen(); renderBelow();
 }, 250);
@@ -400,7 +402,7 @@ function renderHud() {
     }
   }
 }
-function render() { if (!S) return; renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); }
+function render() { if (!S) return; renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); audio.watch(S, FIGHT, QUEUE); }
 const resetUi = () => { FOOD = REGPICK = BREED = false; };
 
 /* ---------------- input ---------------- */
@@ -447,17 +449,18 @@ document.addEventListener('click', async e => {
   if (['again', 'home', 'forfeit', 'honor', 'tlvl'].includes(a)) { resetUi(); sceneKey = ''; }
   return act(a);
 });
-$('screen').addEventListener('click', () => { if ($('screen').classList.contains('home')) openCloseup(); });
+$('screen').addEventListener('click', () => { if ($('screen').classList.contains('home')) { audio.voice(S?.pet, S?.pet?.mood < 30 ? 'sad' : 'happy'); openCloseup(); } });
 $('chatform').addEventListener('submit', async e => {
   e.preventDefault();
   const t = $('say').value.trim(); if (!t || !S.pet) return;
   $('say').value = '';
   S.pet.chat = [...PC(), { r: 'you', t }, { r: 'pet', t: '…' }]; renderSide();
-  try { await api('chat', { text: t }); } catch { S.pet.chat.splice(-2, 2); }
+  try { await api('chat', { text: t }); audio.voice(S.pet); } catch { S.pet.chat.splice(-2, 2); }
   renderSide();
 });
 $('fast').addEventListener('change', e => act('fast', { on: e.target.checked }));
 $('signout').addEventListener('click', signOut);
+audio.mountSettings($('soundSettings'));
 
 /* install to home screen */
 let deferred = null;
