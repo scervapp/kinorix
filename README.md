@@ -29,6 +29,7 @@ graves and AI epitaphs, rivals, genes with growth and mutation, eggs and family 
 legends, the coin shop, daily tasks and supplies, and a real community pantry shared by all players.
 
 New for multiplayer:
+- **Domain:** set `CANONICAL_HOST` (e.g. playkinorix.com) and the server 301s page requests from any other host there; /api is untouched.
 - **Accounts:** guest play (one tap), Google, or an email link, through Supabase Auth. 18+ gate at sign-up.
 - **Fights (src/game/fight.ts):** both sides pick a move in secret within 15 seconds (Quick strike, Heavy blow, Feint,
   Guard, Dodge, plus a signature or elder power), then both resolve. Energy, cooldowns and the rival's last moves are
