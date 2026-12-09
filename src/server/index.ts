@@ -14,6 +14,7 @@ const PORT = +(process.env.PORT || 8787);
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const HCAPTCHA_SITE_KEY = process.env.HCAPTCHA_SITE_KEY || '';
 const DEV = !SUPABASE_URL || !SERVICE_KEY;
 const TEST_TOOLS = process.env.ALLOW_TEST_TOOLS === '1' || DEV;
 const WEB_DIR = path.resolve(process.env.WEB_DIR || 'dist/web');
@@ -146,7 +147,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (!url.startsWith('/api/')) return serveStatic(req, res);
     if (url === '/api/health') return send(res, 200, { ok: true, store: store.kind, ai: aiEnabled() });
-    if (url === '/api/config') return send(res, 200, { dev: DEV, testTools: TEST_TOOLS, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY, ai: aiEnabled() });
+    if (url === '/api/config') return send(res, 200, { dev: DEV, testTools: TEST_TOOLS, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY, hcaptchaSiteKey: HCAPTCHA_SITE_KEY, ai: aiEnabled() });
 
     const uid = await userFrom(req);
     if (!uid) return send(res, 401, { error: 'Sign in first.' });

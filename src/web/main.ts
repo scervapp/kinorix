@@ -46,19 +46,44 @@ async function boot() {
   if (data.session) { TOKEN = data.session.access_token; return start(); }
   showSignIn();
 }
+// hCaptcha (when enabled in Supabase Auth): guest and email sign-in need a fresh token each time.
+let captchaId = null, captchaToken = '';
+function loadCaptcha() {
+  return new Promise(res => {
+    if (window.hcaptcha) return res();
+    window.__hcaptchaReady = res;
+    const sc = document.createElement('script');
+    sc.src = 'https://js.hcaptcha.com/1/api.js?render=explicit&onload=__hcaptchaReady'; sc.async = true;
+    document.head.appendChild(sc);
+  });
+}
+function resetCaptcha() { captchaToken = ''; if (captchaId != null) window.hcaptcha.reset(captchaId); }
 function showSignIn(msg = '') {
   $('game').hidden = true; const g = $('gate'); g.hidden = false;
+  const needCaptcha = !!CFG.hcaptchaSiteKey;
   g.innerHTML = `<h1>Kinorix</h1><p>Raise a pet that remembers how you treat it. Battle, breed and build a bloodline with other players.</p>
   ${msg ? `<p class="err">${esc(msg)}</p>` : ''}
+  ${needCaptcha ? '<div id="captcha" style="margin:12px 0"></div>' : ''}
   <div class="actions" style="flex-direction:column;align-items:stretch">
     <button class="btn" id="guest">Play now as a guest</button>
     <button class="btn alt" id="google">Continue with Google</button>
   </div>
   <form class="row" id="magic"><input type="email" id="email" placeholder="Email for a sign-in link" required><button class="btn alt">Send link</button></form>
   <p class="note">Guests can link an email later to keep their pets on another device.</p>`;
-  $('guest').onclick = async () => { const { data, error } = await sb.auth.signInAnonymously(); if (error) return showSignIn(error.message); TOKEN = data.session.access_token; start(); };
+  if (needCaptcha) loadCaptcha().then(() => { captchaId = window.hcaptcha.render('captcha', { sitekey: CFG.hcaptchaSiteKey, callback: t => { captchaToken = t; }, 'expired-callback': () => { captchaToken = ''; } }); });
+  const token = () => { if (needCaptcha && !captchaToken) { toast('Please complete the captcha first.'); return null; } return captchaToken || undefined; };
+  $('guest').onclick = async () => {
+    const t = token(); if (t === null) return;
+    const { data, error } = await sb.auth.signInAnonymously({ options: { captchaToken: t } });
+    if (error) { resetCaptcha(); return showSignIn(error.message); }
+    TOKEN = data.session.access_token; start();
+  };
   $('google').onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } });
-  $('magic').onsubmit = async e => { e.preventDefault(); const { error } = await sb.auth.signInWithOtp({ email: $('email').value, options: { emailRedirectTo: location.origin } }); showSignIn(error ? error.message : 'Check your email for the sign-in link.'); };
+  $('magic').onsubmit = async e => {
+    e.preventDefault(); const t = token(); if (t === null) return;
+    const { error } = await sb.auth.signInWithOtp({ email: $('email').value, options: { emailRedirectTo: location.origin, captchaToken: t } });
+    resetCaptcha(); showSignIn(error ? error.message : 'Check your email for the sign-in link.');
+  };
 }
 async function signOut() { if (sb) await sb.auth.signOut(); else localStorage.removeItem('kinorix-dev-id'); location.reload(); }
 function showSetup() {

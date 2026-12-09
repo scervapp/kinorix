@@ -63,6 +63,8 @@ and the test buttons (fast time, +levels, +coins) are on. Open a private window 
    - `SUPABASE_ANON_KEY` (Project Settings → API; public, safe in the browser)
    - `SUPABASE_SERVICE_ROLE_KEY` (Project Settings → API; **secret**, server only)
    - `ANTHROPIC_API_KEY` (console.anthropic.com; secret, server only)
+   - `HCAPTCHA_SITE_KEY` if captcha protection is on in Supabase Auth (the public site key from your hCaptcha dashboard;
+     the secret key goes only in Supabase's Attack Protection settings)
 4. Open the URL on your phone, sign in as a guest, and use the browser's "Add to Home Screen".
 5. **Backups.** Supabase Pro keeps daily backups. For your own copy, run `npm run backup` nightly (for example a
    scheduled job on the host with the same variables).
