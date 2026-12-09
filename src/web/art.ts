@@ -14,6 +14,8 @@ for (const k of KINDS) for (const s of [0, 1, 2]) CUTOUTS[k + ':' + s] = `/art/k
 const ART_H = [126, 154, 182];
 /** Kinos rendered by Flow standing in the studio (home screen, close-up, photos). Cropped 800x660, feet near the bottom. */
 export function stagePhoto(sp, stage) { return `/art/stage/${sp}-${Math.min(2, stage)}.webp`; }
+/** Fight stance renders, facing right, Kino centered in a 520x560 crop. The rival is mirrored. */
+export function fightPhoto(sp, stage) { return `/art/fight/${sp}-${Math.min(2, stage)}.webp`; }
 export function stateFilter(st) {
   const asleep = !st.dead && st.energy <= 0;
   return st.dead ? 'grayscale(1) brightness(.8)' : asleep ? 'brightness(.7) saturate(.8)' : st.health < 40 ? 'saturate(.7) brightness(.92)' : st.clean < 30 ? 'sepia(.3) saturate(.85)' : st.mood < 30 ? 'saturate(.8)' : '';
