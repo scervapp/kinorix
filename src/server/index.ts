@@ -145,8 +145,15 @@ function serveStatic(req: http.IncomingMessage, res: http.ServerResponse) {
 }
 
 /* ---------- routes ---------- */
+// Send people on any other address (old railway.app link, www) to the main domain, so guest saves
+// and home-screen installs all live on one address. API calls are left alone.
+const CANONICAL_HOST = (process.env.CANONICAL_HOST || '').toLowerCase();
 const server = http.createServer(async (req, res) => {
   const url = (req.url || '/').split('?')[0];
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(':')[0].toLowerCase();
+  if (CANONICAL_HOST && host && host !== CANONICAL_HOST && !url.startsWith('/api/') && (req.method === 'GET' || req.method === 'HEAD')) {
+    res.writeHead(301, { location: `https://${CANONICAL_HOST}${req.url || '/'}` }); return void res.end();
+  }
   try {
     if (!url.startsWith('/api/')) return serveStatic(req, res);
     if (url === '/api/health') return send(res, 200, { ok: true, store: store.kind, ai: aiEnabled() });
