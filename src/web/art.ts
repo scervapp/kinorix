@@ -5,10 +5,26 @@
 import { SP } from '../game/data';
 import { expr, eggPct } from '../game/engine';
 
-/** e.g. CUTOUTS['ember:0'] = '/art/ember-hatchling.webp' (transparent PNG/WebP, 200x200 box, same pose). */
+/** Realistic Kino art from Google Flow: one transparent WebP per kind and age (0 hatchling, 1 young, 2 elder),
+ *  each a square with the feet at the bottom edge. Missing entries fall back to the drawn Kino. */
+const KINDS = ['ember', 'moss', 'pud', 'air'];
 export const CUTOUTS: Record<string, string> = {};
+for (const k of KINDS) for (const s of [0, 1, 2]) CUTOUTS[k + ':' + s] = `/art/kinos/${k}-${s}.webp`;
+/** Height of the Kino in the 200-wide scene box for each age, so an elder towers over a hatchling. */
+const ART_H = [126, 154, 182];
+export function photoKino(sp, stage, st) {
+  const src = CUTOUTS[sp + ':' + Math.min(2, stage)]; if (!src) return '';
+  const h = ART_H[Math.min(2, stage)], x = 100 - h / 2, y = 184 - h, asleep = !st.dead && st.energy <= 0;
+  const f = st.dead ? 'grayscale(1) brightness(.8)' : asleep ? 'brightness(.82) saturate(.8)' : st.health < 40 ? 'saturate(.7) brightness(.95)' : st.clean < 30 ? 'sepia(.35) saturate(.85)' : st.mood < 30 ? 'saturate(.8)' : '';
+  let g = `<ellipse cx="100" cy="184" rx="${h * .36}" ry="8" fill="#000" opacity=".22"/><image href="${src}" x="${x}" y="${y}" width="${h}" height="${h}" preserveAspectRatio="xMidYMax meet"${f ? ` style="filter:${f}"` : ''}/>`;
+  if (st.clean < 30 && !st.dead) g += `<g fill="#6b4a2b" opacity=".55"><ellipse cx="${100 - h * .18}" cy="178" rx="7" ry="3"/><ellipse cx="${100 + h * .15}" cy="181" rx="9" ry="3"/><ellipse cx="${100 + h * .02}" cy="${184 - h * .35}" rx="4" ry="2.5"/></g>`;
+  if (st.wounds && !st.dead) g += `<rect x="${100 - h * .22}" y="${184 - h * .3}" width="20" height="8" rx="3" transform="rotate(-20 ${100 - h * .22 + 10} ${184 - h * .3 + 4})" fill="#f4ecdf" stroke="#b9a58a"/>`;
+  if (asleep) g += `<g font-family="Fredoka,sans-serif" font-weight="700" fill="#fff" stroke="#36194a" stroke-width="1" opacity=".9"><text x="${100 + h * .3}" y="${190 - h}" font-size="14">z</text><text x="${112 + h * .3}" y="${178 - h}" font-size="19">Z</text></g>`;
+  return g;
+}
 
 export function petSvg(sp,stage,branch,st){
+  const photo = photoKino(sp, stage, st); if (photo) return photo;
   const P=SP[sp],[b,d,l]=branch==='wild'?P.w:P.c,s=stage>=2?1.3:stage?1.15:1,ink='#2a1a2e';
   let g=`${stage>=2?`<ellipse cx="100" cy="120" rx="92" ry="80" fill="${l}" opacity=".35"/><ellipse cx="100" cy="120" rx="76" ry="66" fill="#fff" opacity=".18"/>`:''}<ellipse cx="100" cy="183" rx="${52*s}" ry="9" fill="#000" opacity=".16"/><g transform="translate(100 180) scale(${s}) translate(-100 -180)">`;
   const G=st.g,tail=G?G.tail:{ember:'fluffy',pud:'fin',moss:'none',air:'fluffy'}[sp],zf=(c,z)=>`transform="translate(${c}) scale(${z}) translate(${c.split(' ').map(v=>-v).join(' ')})"`;
@@ -48,8 +64,6 @@ export function petSvg(sp,stage,branch,st){
   if(st.health<40&&!st.dead)g+=`<path d="M142 60q7 11 0 15q-7-4 0-15Z" fill="#7fd0ff" stroke="#2a6fa8" stroke-width="1.5"/>`;
   if(st.scars){g+=`<path d="M118 120l10 14M122 118l10 14" stroke="#7a2a2a" stroke-width="2.5" stroke-linecap="round" opacity=".7"/>`;if(st.scars>2)g+=`<path d="M72 70l8 10" stroke="#7a2a2a" stroke-width="2.5" stroke-linecap="round" opacity=".7"/>`}
   if(st.wounds)g+=`<rect x="58" y="130" width="22" height="9" rx="3" transform="rotate(-20 69 134)" fill="#f4ecdf" stroke="#b9a58a"/>`;
-  const cut=CUTOUTS[sp+':'+stage];
-  if(cut)g=g.replace(/<ellipse cx="100" cy="136" rx="50"[\s\S]*?<circle cx="100" cy="88" r="40" fill="[^"]+"\/>/,`<image href="${cut}" x="40" y="40" width="120" height="140"/>`);
   return g+'</g>';
 }
 export function eggSvg(e){

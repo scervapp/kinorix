@@ -120,3 +120,17 @@ state layers keep drawing on top.
 
 Numbers live in `src/game/data.ts` (shop prices, stud fee and reward, chat cap, unlock levels) and the rules in
 `src/game/engine.ts`. Run `npm test` after changes.
+
+## Badges and ribbons
+
+Keepers earn **badges** for their journey (first hatch, care streaks, first tournament, Founding Tester...).
+Each Kino earns **service ribbons** for what it has been through (tournament wins, title defenses, Last Stand,
+Iron Will, Death's Door...). Ribbons gain stars at higher counts, stay on the Kino's grave, and a bloodline
+hatchling inherits its parents' biggest honors as faded **legacy marks**.
+
+- Catalog and award rules: `src/game/honors.ts`. The server calls `awardHonors(g)` after every action, so all
+  awards are server-decided. Existing saves are caught up on their next load.
+- Display pieces: `src/web/honors.ts` (badge shelf in the Kinos tab, ribbons in the close-up, photo card and fight start).
+- Stored inside each player's save (`S.badges`, `pet.ribbons`, `pet.legacy`): no database migration.
+- `FOUNDING_TESTER_UNTIL` (ISO date, optional): last moment a new player can earn the Founding Tester badge.
+  Default is 2027-03-01 UTC.

@@ -10,6 +10,7 @@ import {
 } from './data.js';
 import { makeFighter, resolveTurn, aiPick, blocked, TURN_MS, GRACE_MS, REVEAL_MS, MAX_TURNS, KO_MS, type Move, type Style } from './fight.js';
 import { thinkMs, type Keeper } from './keepers.js';
+import { topRibbons, fakeRibbons } from './honors.js';
 
 export type State = any;
 export type Pet = any;
@@ -21,6 +22,7 @@ export interface Ctx {
   studs?: any[]; // other players' Kinos open for breeding (public snapshots)
   defenders?: any[]; // other players' Kinos near this Kino's level (public snapshots)
   testTools?: boolean;
+  foundingUntil?: number; // end of the Founding Tester badge window (ms)
 }
 
 export interface GameEvent { type: string; petId?: string | null; data?: any }
@@ -117,6 +119,8 @@ export class Game {
   inbox: InboxOut[] = [];
   pantryAdd = 0;
   epitaphs: { grave: any; why: string }[] = [];
+  /** Set when the keeper cared for a Kino this action (feed, water, play, clean); counts toward care-streak badges. */
+  careMark = false;
 
   constructor(S: State, ctx: Ctx = {}) { this.S = S; this.ctx = ctx; this.now = ctx.now ?? Date.now(); }
 
@@ -205,7 +209,7 @@ export class Game {
   die(p: Pet, cause: string, by?: string) {
     p.status = 'dead'; p.died = this.now;
     const days = Math.max(1, Math.round((p.died - p.born) / 864e5)), why = cause === 'battle' ? `fell in the weekend tournament against ${by}` : 'died of neglect';
-    const g = { petId: p.id, name: p.name, sp: p.sp, kind: speciesName(p), lvl: p.lvl, cause, line: p.line, gen: p.gen || 1, days, t: p.died, epitaph: `${p.name} the ${speciesName(p)}, level ${p.lvl}, ${why}.`, mem: (p.mem || []).slice(0, 6) };
+    const g = { petId: p.id, name: p.name, sp: p.sp, kind: speciesName(p), lvl: p.lvl, cause, line: p.line, gen: p.gen || 1, days, t: p.died, epitaph: `${p.name} the ${speciesName(p)}, level ${p.lvl}, ${why}.`, mem: (p.mem || []).slice(0, 6), ribbons: topRibbons(p, 10) };
     this.S.graves.unshift(g); this.log(`${p.name} ${why}. A grave stands in the meadow.`);
     this.epitaphs.push({ grave: g, why });
     this.ev('death', p, { cause, by, lvl: p.lvl });
@@ -387,6 +391,7 @@ export class Game {
     }
     const me = makeFighter({ ...p, trust: effTrust(p) + 5 * (p.resent || 0) }, { home: R ? R.home === p.sp : false, grudge: rival ? 1.15 : 1 });
     const of = makeFighter(opp, { home: R ? R.home === opp.sp : false });
+    if (o.keeper) of.rib = fakeRibbons(opp.lvl, o.keeper.record);
     S.battle = {
       id: uuid(), kind, petId: p.id, me, opp: of, keeper: keeperInfo, style, pvp, rival: !!rival, region: R ? o.reg : null, forage: kind === 'wild',
       turn: 1, turnAt: this.now, oppLockAt: this.now + thinkMs(style), miss: 0, over: null, last: null, startedAt: this.now,
@@ -497,7 +502,7 @@ export class Game {
     if (B.keeper && !B.blood && p.status === 'alive') this.mem(p, `${win ? 'Beat' : 'Was knocked out by'} ${vs} in a ranked fight.`);
     if (B.pvp?.ownerId) this.inbox.push({ userId: B.pvp.ownerId, kind: 'defended', data: { petId: B.pvp.petId, won: !win, attacker: p.name, attackerOwner: S.name || 'A keeper', forfeit: quit } });
     p.care.fierce += 2; p.bold = clamp(p.bold + 1); this.gainP(3);
-    this.ev('battle', p, { win, kind: B.kind, live: !!B.live, ai: !!B.keeper && !B.pvp && !B.live, vs: { name: o.name, sp: o.sp, lvl: o.lvl, keeper: B.keeper?.name }, turns: B.turn - 1, quit });
+    this.ev('battle', p, { win, kind: B.kind, live: !!B.live, ai: !!B.keeper && !B.pvp && !B.live, vs: { name: o.name, sp: o.sp, lvl: o.lvl, keeper: B.keeper?.name }, turns: B.turn - 1, quit, hp: B.me?.hp, max: B.me?.max, wounds: B.me?.wounds, lvl: B.me?.lvl, rival: !!B.rival });
   }
   leaveBattle(forfeit: boolean) {
     const S = this.S, B = S.battle, p = B && allPets(S).find(x => x.id === B.petId);
@@ -623,11 +628,12 @@ export class Game {
       if (p.status !== 'gone') return;
       p.searches++;
       if (Math.random() < 0.4) { p.status = 'alive'; p.mood = 30; p.zeroMood = 0; p.hunger = Math.max(p.hunger, 20); p.trust = clamp(p.trust - 20); this.log(`You found ${p.name}. Trust is shaken.`); this.mem(p, 'Ran away, and you came to find it.'); this.say('…you came looking for me?', 5000); this.ev('found', p); }
-      else if (p.searches >= 3) { S.graves.unshift({ petId: p.id, name: p.name, sp: p.sp, kind: speciesName(p), lvl: p.lvl, cause: 'ran away', line: p.line, gen: p.gen || 1, days: Math.max(1, Math.round((this.now - p.born) / 864e5)), t: this.now, epitaph: `${p.name} ran away and was never found.` }); p.status = 'lost'; this.log(`${p.name} is gone for good.`); this.ev('lost', p); }
+      else if (p.searches >= 3) { S.graves.unshift({ petId: p.id, name: p.name, sp: p.sp, kind: speciesName(p), lvl: p.lvl, cause: 'ran away', line: p.line, gen: p.gen || 1, days: Math.max(1, Math.round((this.now - p.born) / 864e5)), t: this.now, epitaph: `${p.name} ran away and was never found.`, ribbons: topRibbons(p, 10) }); p.status = 'lost'; this.log(`${p.name} is gone for good.`); this.ev('lost', p); }
       else this.log(`You searched for ${p.name} but found only tracks.`);
       return;
     }
     if (!alive) return;
+    if (['feed', 'water', 'play', 'clean'].includes(k)) this.careMark = true;
     switch (k) {
       case 'feed': return void this.eat(String(a.food));
       case 'water': {
@@ -677,7 +683,7 @@ export class Game {
       case 'honor': {
         if (p.lvl < MAX_LVL) return;
         p.status = 'legend'; S.legacy = S.legacy || {}; S.legacy[p.line] = (S.legacy[p.line] || 0) + 3;
-        S.graves.unshift({ petId: p.id, name: p.name, sp: p.sp, kind: speciesName(p), lvl: p.lvl, cause: 'legend', line: p.line, gen: p.gen || 1, t: this.now, epitaph: `Honored as a legend of the ${p.line} line. Every future hatchling of the line is born stronger.` });
+        S.graves.unshift({ petId: p.id, name: p.name, sp: p.sp, kind: speciesName(p), lvl: p.lvl, cause: 'legend', line: p.line, gen: p.gen || 1, t: this.now, epitaph: `Honored as a legend of the ${p.line} line. Every future hatchling of the line is born stronger.`, ribbons: topRibbons({ ribbons: { ...p.ribbons, legend: { n: 1 } } }, 10) });
         this.log(`${p.name} was honored as a legend. The ${p.line} line gains +3 strength forever.`); this.gainP(20); this.ev('legend', p, { line: p.line });
         return;
       }
@@ -749,7 +755,7 @@ export const epitaphPrompt = (g: any, why: string) =>
 
 /** Public snapshot of a Kino, used by other players for arena fights and breeding. */
 export function publicPet(p: Pet) {
-  return { id: p.id, name: p.name, sp: p.sp, lvl: p.lvl, stage: p.stage, branch: p.branch, power: p.power, trust: Math.round(effTrust(p)), genes: p.genes, bold: p.bold, play: p.play, wounds: p.wounds || 0, wins: p.wins, losses: p.losses, gen: p.gen || 1, line: p.line };
+  return { id: p.id, name: p.name, sp: p.sp, lvl: p.lvl, stage: p.stage, branch: p.branch, power: p.power, trust: Math.round(effTrust(p)), genes: p.genes, bold: p.bold, play: p.play, wounds: p.wounds || 0, wins: p.wins, losses: p.losses, gen: p.gen || 1, line: p.line, rib: topRibbons(p) };
 }
 /** What the client may see. Hides food likes the player hasn't discovered yet. */
 export function clientView(S: State) {

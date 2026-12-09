@@ -9,6 +9,7 @@ import { Game, freshState, clientView, publicPet, allPets, epitaphPrompt, type C
 import { WEEK, BREED_LVL } from '../game/data.js';
 import { SupabaseStore, MemoryStore, type Store, type PubPet } from './store.js';
 import { petReply, aiEnabled } from './ai.js';
+import { awardHonors } from '../game/honors.js';
 import { initTournament, enter as tEnter, withdraw as tWithdraw, ready as tReady, view as tView, testFast as tTestFast, tickNow as tTick } from './tournament.js';
 import { makeStripe, payInfo, createCheckout, handleWebhook, checkReturn, type PayDeps } from './pay.js';
 import { initArena, dropStaleLive, fightView, queueView, joinQueue, leaveQueue, pollQueue, liveMove, liveQuit, liveView, rooms } from './arena.js';
@@ -19,6 +20,8 @@ const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const HCAPTCHA_SITE_KEY = process.env.HCAPTCHA_SITE_KEY || '';
 const DEV = !SUPABASE_URL || !SERVICE_KEY;
+// Last moment (ISO date or ms) a new player can still earn the Founding Tester badge.
+const FOUNDING_UNTIL = process.env.FOUNDING_TESTER_UNTIL ? (Number(process.env.FOUNDING_TESTER_UNTIL) || Date.parse(process.env.FOUNDING_TESTER_UNTIL)) : undefined;
 const TEST_TOOLS = process.env.ALLOW_TEST_TOOLS === '1' || DEV;
 const WEB_DIR = path.resolve(process.env.WEB_DIR || 'dist/web');
 
@@ -96,7 +99,7 @@ async function run(uid: string, fn: (g: Game) => Promise<void> | void, need: { s
       const loaded = (await store.load(uid)) || (await store.create(uid, freshState()));
       const S = loaded.state;
       const week = Math.floor(Date.now() / WEEK);
-      const ctx: Ctx = { now: Date.now(), testTools: TEST_TOOLS, pantryTotal: await pantryTotal(week) };
+      const ctx: Ctx = { now: Date.now(), testTools: TEST_TOOLS, pantryTotal: await pantryTotal(week), foundingUntil: FOUNDING_UNTIL };
       if (need.studs) ctx.studs = (await store.studs(uid, 12)).filter(r => r.lvl >= BREED_LVL).sort(() => Math.random() - 0.5).slice(0, 4).map(toOffer);
       if (need.defenders && S.pet) ctx.defenders = (await store.defenders(uid, S.pet.lvl, 20)).map(toOffer);
       const g = new Game(S, ctx);
@@ -109,6 +112,7 @@ async function run(uid: string, fn: (g: Game) => Promise<void> | void, need: { s
       const coins1 = S.coins;
 
       await fn(g);
+      awardHonors(g); // badges and ribbons for whatever just happened
       S.act = g.now;
 
       // Epitaphs for pets that died during this action.
