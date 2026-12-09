@@ -365,7 +365,12 @@ async function snapKino() {
   const p = S.pet; if (!p) return;
   const st = gst(p), F = "Fredoka,'Arial Rounded MT Bold',Nunito,Arial,sans-serif";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 400 500"><g transform="translate(0 140)">${backdrop(S.region)}</g><g transform="translate(60 112) scale(1.4)">${petSvg(p.sp, p.stage, p.branch, st)}</g><rect y="400" width="400" height="100" fill="#36194a"/><text x="24" y="440" font-family="${F}" font-weight="700" font-size="26" fill="#fff">${esc(p.name)}</text><text x="24" y="468" font-family="${F}" font-size="14" fill="#e6d6f2">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · ${p.wins}–${p.losses}</text><text x="376" y="476" text-anchor="end" font-family="${F}" font-weight="700" font-size="16" fill="#ffc83d">Kinorix</text></svg>`;
-  const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  // A picture drawn from an SVG can't load other files, so the Kino art goes in as data.
+  let out = svg;
+  for (const href of new Set([...svg.matchAll(/href="(\/art\/[^"]+)"/g)].map(m => m[1]))) {
+    try { const b = await (await fetch(href)).blob(); const u: string = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result as string); fr.readAsDataURL(b); }); out = out.split(`href="${href}"`).join(`href="${u}"`); } catch {}
+  }
+  const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(out);
   try { await img.decode(); } catch { return toast('Could not make the photo.'); }
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; c.getContext('2d').drawImage(img, 0, 0, 1080, 1350);
   const blob: Blob = await new Promise(r => c.toBlob(r, 'image/png'));
