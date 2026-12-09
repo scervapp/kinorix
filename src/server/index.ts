@@ -9,6 +9,7 @@ import { Game, freshState, clientView, publicPet, allPets, epitaphPrompt, type C
 import { WEEK, BREED_LVL } from '../game/data.js';
 import { SupabaseStore, MemoryStore, type Store, type PubPet } from './store.js';
 import { petReply, aiEnabled } from './ai.js';
+import { initTournament, enter as tEnter, withdraw as tWithdraw, ready as tReady, view as tView, testFast as tTestFast, tickNow as tTick } from './tournament.js';
 import { initArena, dropStaleLive, fightView, queueView, joinQueue, leaveQueue, pollQueue, liveMove, liveQuit, liveView, rooms } from './arena.js';
 
 const PORT = +(process.env.PORT || 8787);
@@ -128,7 +129,7 @@ async function readJson(req: http.IncomingMessage): Promise<any> {
 }
 const reply = (o: RunOut, uid: string, extra: any = {}) => ({ state: clientView(o.game.S), fight: fightView(uid, o.game.S, Date.now()), queue: queueView(uid, Date.now()), msg: o.game.msg, msgMs: o.game.msgMs, pantryTotal: o.game.ctotal(), now: Date.now(), ...extra });
 
-const ACTIONS = new Set(['move', 'home', 'forfeit', 'setup', 'tz', 'rename', 'hatch', 'again', 'switch', 'daily', 'starter', 'warm', 'hatchEgg', 'claimQ', 'claimC', 'buy', 'breed', 'search', 'feed', 'water', 'play', 'clean', 'train', 'spar', 'wake', 'forage', 'breedopen', 'stud', 'honor', 'tpl', 'tcoin', 'tlvl', 'fast']);
+const ACTIONS = new Set(['move', 'home', 'forfeit', 'setup', 'tz', 'rename', 'hatch', 'again', 'switch', 'daily', 'starter', 'warm', 'hatchEgg', 'claimQ', 'claimC', 'buy', 'breed', 'search', 'feed', 'water', 'play', 'clean', 'train', 'spar', 'wake', 'comeback', 'forage', 'breedopen', 'stud', 'honor', 'tpl', 'tcoin', 'tlvl', 'fast']);
 
 /* ---------- static files ---------- */
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.txt': 'text/plain' };
@@ -194,6 +195,17 @@ const server = http.createServer(async (req, res) => {
       const o = await run(uid, function fightState(g) { g.advance(); });
       return send(res, 200, reply(o, uid));
     }
+    if (url === '/api/tourney' && req.method === 'GET') {
+      // If the game_kv table hasn't been created yet, the rest of the game keeps working.
+      const tv = await tView(uid).catch(e => { console.error('[tourney view]', e.message); return null; });
+      return send(res, 200, { tourney: tv, now: Date.now() });
+    }
+    if (url === '/api/tourney' && req.method === 'POST') {
+      const body = await readJson(req), k = String(body.k || '');
+      const err = k === 'enter' ? await tEnter(uid, String(body.name || '')) : k === 'withdraw' ? await tWithdraw(uid) : k === 'ready' ? await tReady(uid) : k === 'test' ? (await tTestFast(+body.scale || 1)) || (await tTick(), '') : 'Unknown action.';
+      const o = await run(uid, function tourneyState(g) { g.advance(); });
+      return send(res, 200, reply(o, uid, { tourney: await tView(uid), error: err || null }));
+    }
     if (url === '/api/chat' && req.method === 'POST') {
       if (limited('chat:' + uid, 0.5, 3)) return send(res, 429, { error: 'Your pet needs a second to think.' });
       const body = await readJson(req);
@@ -217,6 +229,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 initArena(run);
+initTournament(store, run, TEST_TOOLS);
 void rooms;
 server.listen(PORT, () => {
   console.log(`Kinorix server on http://localhost:${PORT}  store=${store.kind}  ai=${aiEnabled() ? 'on' : 'off (set ANTHROPIC_API_KEY)'}  testTools=${TEST_TOOLS}`);

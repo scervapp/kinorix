@@ -8,8 +8,9 @@ import { effTrust, type Game } from '../game/engine.js';
 type Run = (uid: string, fn: (g: Game) => any, need?: { defenders?: boolean }) => Promise<{ game: Game; version: number }>;
 
 interface QEntry { uid: string; lvl: number; at: number; aiAt: number; seen: number; keeper: string }
-interface Side { uid: string; keeper: string; f: Fighter; pick: Move | null; miss: number; quit?: boolean; record: { w: number; l: number } }
-export interface Room { id: string; sides: [Side, Side]; turn: number; turnAt: number; last: any; over: boolean; endedAt?: number }
+interface Side { uid: string; keeper: string; f: Fighter; pick: Move | null; miss: number; missTotal: number; quit?: boolean; record: { w: number; l: number } }
+export interface RoomEnd { winner: string; loser: string; loserDied: boolean; protected: boolean }
+export interface Room { id: string; kind: 'ranked' | 'tourney'; sides: [Side, Side]; turn: number; turnAt: number; last: any; over: boolean; endedAt?: number; onEnd?: (e: RoomEnd) => Promise<void> | void }
 
 const queue = new Map<string, QEntry>();
 export const rooms = new Map<string, Room>();
@@ -37,7 +38,7 @@ function roomView(R: Room, uid: string, now: number) {
   const i = R.sides[0].uid === uid ? 0 : 1, me = R.sides[i], op = R.sides[1 - i];
   const last = R.last ? { turn: R.last.turn, mine: R.last.played[i], theirs: R.last.played[1 - i], picked: R.last.picked[i], obeyed: R.last.obeyed[i], log: R.last.log, revealIn: 0 } : null;
   return {
-    id: R.id, kind: 'ranked', turn: R.turn, endsIn: R.over ? 0 : Math.max(0, R.turnAt + TURN_MS - now), startsIn: Math.max(0, R.turnAt - now),
+    id: R.id, kind: R.kind, turn: R.turn, endsIn: R.over ? 0 : Math.max(0, R.turnAt + TURN_MS - now), startsIn: Math.max(0, R.turnAt - now),
     me: pub(me.f), opp: pub(op.f), keeper: { name: op.keeper, record: op.record },
     oppLocked: !!op.pick, meLocked: !!me.pick, last, over: R.over ? 'pending' : null, result: null, moves: R.over ? [] : moves(me.f),
   };
@@ -101,26 +102,31 @@ async function tryMatch(uid: string): Promise<boolean> {
   await startRoom(best.uid, uid);
   return true;
 }
-async function startRoom(a: string, b: string) {
+/** Start a live fight between two keepers. Returns false if either can't fight right now. */
+export async function startRoom(a: string, b: string, opts: { kind?: 'ranked' | 'tourney'; onEnd?: Room['onEnd'] } = {}): Promise<boolean> {
+  const kind = opts.kind || 'ranked';
   const id = uuid();
   const snap: any[] = [];
   for (const uid of [a, b]) {
     await run(uid, g => {
       g.advance();
       const p = g.S.pet;
-      if (g.cantFight(p) || (g.S.battle && !g.S.battle.over)) { snap.push(null); return; }
+      if (g.S.battle?.over) g.S.battle = null;
+      const why = kind === 'tourney' ? (!p || p.status !== 'alive' ? 'gone' : p.koUntil > Date.now() ? 'ko' : '') : g.cantFight(p);
+      if (why || (g.S.battle && !g.S.battle.over)) { snap.push(null); return; }
       snap.push({ uid, keeper: g.S.name || 'A keeper', f: makeFighter({ ...p, trust: effTrust(p) + 5 * (p.resent || 0) }), record: { w: p.wins, l: p.losses } });
     });
   }
   if (!snap[0] || !snap[1]) { // one of them can't fight any more: put the other back in the queue
-    for (const s of snap) if (s) queue.set(s.uid, { uid: s.uid, lvl: s.f.lvl, at: Date.now(), seen: Date.now(), aiAt: Date.now() + 6000, keeper: s.keeper });
-    return;
+    if (kind === 'ranked') for (const s of snap) if (s) queue.set(s.uid, { uid: s.uid, lvl: s.f.lvl, at: Date.now(), seen: Date.now(), aiAt: Date.now() + 6000, keeper: s.keeper });
+    return false;
   }
   const now = Date.now();
-  const R: Room = { id, sides: [{ ...snap[0], pick: null, miss: 0 }, { ...snap[1], pick: null, miss: 0 }], turn: 1, turnAt: now + 1500, last: null, over: false };
+  const R: Room = { id, kind, onEnd: opts.onEnd, sides: [{ ...snap[0], pick: null, miss: 0, missTotal: 0 }, { ...snap[1], pick: null, miss: 0, missTotal: 0 }], turn: 1, turnAt: now + 3000, last: null, over: false };
   rooms.set(id, R); byUid.set(a, id); byUid.set(b, id);
-  await run(a, g => g.liveStart(id, { keeper: R.sides[1].keeper, pet: pub(R.sides[1].f) }));
-  await run(b, g => g.liveStart(id, { keeper: R.sides[0].keeper, pet: pub(R.sides[0].f) }));
+  await run(a, g => g.liveStart(id, { keeper: R.sides[1].keeper, pet: pub(R.sides[1].f) }, kind));
+  await run(b, g => g.liveStart(id, { keeper: R.sides[0].keeper, pet: pub(R.sides[0].f) }, kind));
+  return true;
 }
 
 /* ---------- live turns ---------- */
@@ -142,7 +148,7 @@ export async function liveQuit(uid: string): Promise<boolean> {
 }
 async function resolve(R: Room) {
   const [A, B] = R.sides;
-  const pk = (s: Side, o: Side): Move => { if (s.pick) return s.pick; s.miss++; return s.miss >= 3 ? aiPick(s.f, o.f, 'cautious') : (legal(s.f).includes('guard') ? 'guard' : 'quick'); };
+  const pk = (s: Side, o: Side): Move => { if (s.pick) return s.pick; s.miss++; s.missTotal++; return s.miss >= 3 ? aiPick(s.f, o.f, 'cautious') : (legal(s.f).includes('guard') ? 'guard' : 'quick'); };
   const pa = pk(A, B), pb = pk(B, A);
   const out = resolveTurn(A.f, B.f, pa, pb);
   R.last = { turn: R.turn, played: [out.a, out.b], picked: [pa, pb], obeyed: [out.aObeyed, out.bObeyed], log: out.log, dmg: [out.dmgA, out.dmgB] };
@@ -158,16 +164,23 @@ async function finish(R: Room) {
   else if (A.f.hp <= 0 && B.f.hp <= 0) aWins = (R.last?.dmg?.[0] || 0) >= (R.last?.dmg?.[1] || 0);
   else if (B.f.hp <= 0) aWins = true; else if (A.f.hp <= 0) aWins = false;
   else aWins = A.f.hp / A.f.max >= B.f.hp / B.f.max;
-  const sides: [Side, Side, boolean][] = [[A, B, aWins], [B, A, !aWins]];
-  for (const [s, o, win] of sides) {
-    const last = R.last ? { turn: R.last.turn, mine: R.last.played[s === A ? 0 : 1], theirs: R.last.played[s === A ? 1 : 0], picked: R.last.picked[s === A ? 0 : 1], obeyed: R.last.obeyed[s === A ? 0 : 1], log: R.last.log, revealAt: 0 } : null;
+  // The loser is settled first, so the winner's result knows whether the fallen Kino died (bloodline trophy).
+  const [W, L] = aWins ? [A, B] : [B, A];
+  const turns = R.turn - 1;
+  // Disconnect protection: a keeper who was gone for at least half the fight, or who gave up, never loses the Kino.
+  const prot = R.kind === 'tourney' && (!!L.quit || L.missTotal * 2 >= Math.max(1, turns));
+  let loserDied = false, loserSaved = false;
+  const lastFor = (s: Side) => { const i = s === A ? 0 : 1; return R.last ? { turn: R.last.turn, mine: R.last.played[i], theirs: R.last.played[1 - i], picked: R.last.picked[i], obeyed: R.last.obeyed[i], log: R.last.log, revealAt: 0 } : null; };
+  for (const [s, o, win] of [[L, W, false], [W, L, true]] as [Side, Side, boolean][]) {
     await run(s.uid, g => {
       g.advance();
-      g.liveEnd(R.id, { win, me: s.f, opp: o.f, keeper: { name: o.keeper, record: o.record }, turns: R.turn - 1, quit: !!s.quit });
-      if (g.S.battle && last) { g.S.battle.last = last; g.S.battle.over = win ? 'win' : 'lose'; }
-      if (g.S.battle) { delete g.S.battle.live; g.S.battle.id = R.id; g.S.battle.kind = 'ranked'; g.S.battle.turnAt = Date.now(); }
+      g.liveEnd(R.id, { win, me: s.f, opp: o.f, keeper: { name: o.keeper, record: o.record }, turns, quit: !!s.quit, protected: !win && prot, oppDied: win && loserDied, oppSaved: win && loserSaved });
+      const B = g.S.battle;
+      if (!win) { loserDied = B?.over === 'dead'; loserSaved = !!B?.charmSaved; if (s.quit && R.kind === 'tourney') g.S.tourneyBanUntil = Date.now() + 8 * 864e5; }
+      if (B) { const l = lastFor(s); if (l) B.last = l; delete B.live; B.id = R.id; B.turnAt = Date.now(); }
     }).catch(e => console.error('[arena finish]', s.uid, e.message));
   }
+  if (R.onEnd) await Promise.resolve(R.onEnd({ winner: W.uid, loser: L.uid, loserDied, protected: prot })).catch(e => console.error('[arena onEnd]', e.message));
   for (const s of R.sides) byUid.delete(s.uid);
   setTimeout(() => rooms.delete(R.id), 60000).unref();
 }

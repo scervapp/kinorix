@@ -24,6 +24,9 @@ export interface Store {
   logEvents(rows: { user_id: string; pet_id: string | null; type: string; data: any }[]): Promise<void>;
   ledger(rows: { user_id: string; delta: number; balance: number; reason: string }[]): Promise<void>;
   snapshot(uid: string, state: any, version: number): Promise<void>;
+  /** Shared records (tournament, champion). put saves only if the stored version equals `version` (0 = new). */
+  kvGet(key: string): Promise<{ value: any; version: number } | null>;
+  kvPut(key: string, value: any, version: number): Promise<boolean>;
 }
 
 /* ---------------- Supabase ---------------- */
@@ -76,6 +79,15 @@ export class SupabaseStore implements Store {
   async logEvents(rows: any[]) { if (rows.length) this.ok(await this.db.from('event_log').insert(rows), 'events'); }
   async ledger(rows: any[]) { if (rows.length) this.ok(await this.db.from('coin_ledger').insert(rows), 'ledger'); }
   async snapshot(uid: string, state: any, version: number) { this.ok(await this.db.from('state_history').insert({ user_id: uid, state, version }), 'snapshot'); }
+  async kvGet(key: string) {
+    const r = this.ok(await this.db.from('game_kv').select('value, version').eq('key', key).maybeSingle(), 'kvGet');
+    return r ? { value: (r as any).value, version: (r as any).version } : null;
+  }
+  async kvPut(key: string, value: any, version: number) {
+    if (version === 0) { const r = await this.db.from('game_kv').insert({ key, value, version: 1 }); if (r.error) { if (r.error.code === '23505') return false; throw new Error('kvPut: ' + r.error.message); } return true; }
+    const r = this.ok(await this.db.from('game_kv').update({ value, version: version + 1, updated_at: new Date().toISOString() }).eq('key', key).eq('version', version).select('key'), 'kvPut');
+    return (r as any[]).length === 1;
+  }
 }
 
 /* ---------------- Memory (local dev; saved to .data/dev-db.json) ---------------- */
@@ -107,5 +119,11 @@ export class MemoryStore implements Store {
   async studs(uid: string, limit: number) { return Object.values(this.d.pets).filter(p => p.alive && p.stud && p.owner_id !== uid).slice(0, limit); }
   async logEvents(rows: any[]) { this.d.events.push(...rows.map(r => ({ ...r, created_at: new Date().toISOString() }))); this.flush(); }
   async ledger(rows: any[]) { this.d.ledger.push(...rows); this.flush(); }
+  async kvGet(key: string) { const kv = ((this.d as any).kv ||= {}); return kv[key] ? structuredClone(kv[key]) : null; }
+  async kvPut(key: string, value: any, version: number) {
+    const kv = ((this.d as any).kv ||= {}), cur = kv[key];
+    if ((cur ? cur.version : 0) !== version) return false;
+    kv[key] = { value: structuredClone(value), version: version + 1 }; this.flush(); return true;
+  }
   async snapshot(uid: string, state: any, version: number) { this.d.history.push({ user_id: uid, state, version, created_at: new Date().toISOString() }); this.flush(); }
 }

@@ -188,7 +188,7 @@ export class Game {
   }
   die(p: Pet, cause: string, by?: string) {
     p.status = 'dead'; p.died = this.now;
-    const days = Math.max(1, Math.round((p.died - p.born) / 864e5)), why = cause === 'battle' ? `fell in a blood match against ${by}` : 'died of neglect';
+    const days = Math.max(1, Math.round((p.died - p.born) / 864e5)), why = cause === 'battle' ? `fell in the weekend tournament against ${by}` : 'died of neglect';
     const g = { petId: p.id, name: p.name, sp: p.sp, kind: speciesName(p), lvl: p.lvl, cause, line: p.line, gen: p.gen || 1, days, t: p.died, epitaph: `${p.name} the ${speciesName(p)}, level ${p.lvl}, ${why}.`, mem: (p.mem || []).slice(0, 6) };
     this.S.graves.unshift(g); this.log(`${p.name} ${why}. A grave stands in the meadow.`);
     this.epitaphs.push({ grave: g, why });
@@ -432,31 +432,53 @@ export class Game {
   fightEnd(p: Pet, win: boolean, B: any, quit = false) {
     const S = this.S, o = B.opp;
     B.over = win ? 'win' : 'lose';
-    const ranked = B.kind === 'ranked', where = ranked ? 'a ranked fight' : B.forage ? 'a wild fight' : 'a spar';
+    const ranked = B.kind === 'ranked' || B.kind === 'tourney', where = B.kind === 'tourney' ? 'the weekend tournament' : ranked ? 'a ranked fight' : B.forage ? 'a wild fight' : 'a spar';
     const vs = B.keeper ? `${B.keeper.name}'s ${o.name}` : o.name;
     const cap = ranked ? MAX_LVL : SPAR_CAP;
     let txt = '';
     if (win) {
       p.wins++; p.mood = clamp(p.mood + 10); p.trust = clamp(p.trust + (effTrust(p) < 40 ? 3 : 1)); this.prog('win'); if (ranked) this.prog('ranked');
-      this.addXp(p, Math.round((14 + o.lvl * 2) * (ranked ? 1.5 : 1)), cap);
+      this.addXp(p, Math.round((14 + o.lvl * 2) * (B.blood ? 2 : ranked ? 1.5 : 1)), cap);
       if (S.sparDay !== this.today()) { S.sparDay = this.today(); S.sparCoins = 0; }
       const c = Math.max(0, Math.min(ranked ? 8 : 5, 40 - (S.sparCoins || 0)));
       S.coins += c; S.sparCoins = (S.sparCoins || 0) + c;
       this.log(`${p.name} beat ${vs} (Lv ${o.lvl}) in ${where}.${c ? ` +${c} coins.` : ' Daily fight coins maxed.'}`);
       txt = `${p.name} wins!`;
+      if (B.blood && B.oppDied) {
+        S.trophies = [{ name: o.name, sp: o.sp, lvl: o.lvl, keeper: B.keeper?.name || 'A keeper', t: this.now }, ...(S.trophies || [])].slice(0, 50);
+        const cx = cross(p.genes, o.genes || genome(o.sp));
+        S.eggs.push({ id: uuid(), genes: cx.g, sp: Math.random() < 0.5 ? p.sp : o.sp, parents: [p.name, o.name], parentIds: [p.id, null], bold: (p.bold + (o.bold ?? 50)) / 2 + rnd(-8, 8), play: (p.play ?? 50) + rnd(-8, 8), power: Math.floor((p.power + (o.power || 0)) / 4), line: p.line, gen: (p.gen || 1) + 1, hatchIn: 2160, total: 2160, ancestor: null, bloodline: o.name });
+        this.mem(p, `Defeated ${vs} in the weekend tournament. ${o.name} fell.`);
+        this.log(`${o.name} fell. You earned a trophy and a bloodline egg carrying ${o.name}'s line. It hatches in about 36 hours.`);
+        txt += ` ${o.name} fell. You earned its trophy and a bloodline egg.`;
+        this.ev('bloodline_trophy', p, { fallen: o.name });
+      } else if (B.blood && B.oppSaved) txt += ` A guardian charm saved ${o.name}.`;
       if (B.forage) txt += ` It finds the stash: ${this.loot(p, 3, B.region)}.`;
+    } else if (B.blood && !B.protected && !p.charm) {
+      p.losses++; B.over = 'dead';
+      txt = `${p.name} falls and does not get up.`;
+      this.die(p, 'battle', vs);
+      S.comeback = (S.comeback || 0) + 1;
+      this.log(`You earned a comeback boost: raise one of your Kinos, or your next hatchling, straight to level ${SPAR_CAP}.`);
+    } else if (B.blood && !B.protected) {
+      p.losses++; p.charm = false; p.charmAt = S.gt || 0; p.wounds = 3; p.woundT = 0; p.koUntil = this.now + KO_MS; B.charmSaved = true;
+      this.mem(p, `A guardian charm saved it from death against ${vs}.`);
+      this.log(`The guardian charm shattered. ${p.name} survived against ${vs}, badly hurt, and is out of the tournament.`);
+      txt = `The guardian charm shatters. ${p.name} survives with three wounds, but is out of the tournament.`;
+      this.ev('charm_used', p, { vs });
     } else {
       p.losses++; p.mood = clamp(p.mood - 8); this.addXp(p, 6, cap); S.coins += 2;
       p.wounds = Math.min(3, (p.wounds || 0) + 1); p.woundT = 0; p.koUntil = this.now + KO_MS;
       this.log(`${p.name} was knocked out by ${vs}${quit ? ' after you left the fight' : ''}. It took a wound and will sleep for about 4 hours.`);
-      txt = `It took a wound and will wake in about 4 hours, or sooner with a wound salve or a wake-up.`;
+      txt = B.blood ? `${p.name} was knocked out, not killed, because your connection dropped for most of the fight. It is out of the tournament.` : `It took a wound and will wake in about 4 hours, or sooner with a wound salve or a wake-up.`;
       this.ev('knockout', p, { by: vs, kind: B.kind });
     }
     B.result = txt; this.say(txt, 8000);
     p.rivals = p.rivals || [];
+    if (p.status !== 'alive') { this.ev('battle', p, { win, kind: B.kind, live: true, vs: { name: o.name, sp: o.sp, lvl: o.lvl, keeper: B.keeper?.name }, died: true }); return; }
     if (win && B.rival) { p.rivals = p.rivals.filter((r: any) => r.name !== o.name); this.mem(p, `Got revenge on ${o.name}.`); }
     else if (!win && !B.keeper && !p.rivals.some((r: any) => r.name === o.name)) { p.rivals.unshift({ name: o.name, sp: o.sp, lvl: o.lvl, stage: o.stage, branch: o.branch, genes: o.genes }); p.rivals = p.rivals.slice(0, 3); this.mem(p, `Lost to ${o.name}. Wants a rematch.`); }
-    if (B.keeper) this.mem(p, `${win ? 'Beat' : 'Was knocked out by'} ${vs} in a ranked fight.`);
+    if (B.keeper && !B.blood && p.status === 'alive') this.mem(p, `${win ? 'Beat' : 'Was knocked out by'} ${vs} in a ranked fight.`);
     if (B.pvp?.ownerId) this.inbox.push({ userId: B.pvp.ownerId, kind: 'defended', data: { petId: B.pvp.petId, won: !win, attacker: p.name, attackerOwner: S.name || 'A keeper', forfeit: quit } });
     p.care.fierce += 2; p.bold = clamp(p.bold + 1); this.gainP(3);
     this.ev('battle', p, { win, kind: B.kind, live: !!B.live, ai: !!B.keeper && !B.pvp && !B.live, vs: { name: o.name, sp: o.sp, lvl: o.lvl, keeper: B.keeper?.name }, turns: B.turn - 1, quit });
@@ -467,14 +489,14 @@ export class Game {
     if (B && B.over) S.battle = null;
   }
   /* ---- live fights: the server's fight room calls these on each player's state ---- */
-  liveStart(roomId: string, oppView: any) {
+  liveStart(roomId: string, oppView: any, kind = 'ranked') {
     const S = this.S, p = S.pet; if (!p) return;
-    p.energy -= 20; S.battle = { live: roomId, kind: 'ranked', petId: p.id, startedAt: this.now, keeper: { name: oppView.keeper }, opp: oppView.pet };
+    p.energy = Math.max(0, p.energy - 20); S.battle = { live: roomId, kind, blood: kind === 'tourney', petId: p.id, startedAt: this.now, keeper: { name: oppView.keeper }, opp: oppView.pet };
   }
-  liveEnd(roomId: string, r: { win: boolean; me: any; opp: any; keeper: any; turns: number; quit?: boolean; oppUid?: string }) {
+  liveEnd(roomId: string, r: { win: boolean; me: any; opp: any; keeper: any; turns: number; quit?: boolean; protected?: boolean; oppDied?: boolean; oppSaved?: boolean }) {
     const S = this.S, B = S.battle; if (!B || B.live !== roomId) return;
     const p = allPets(S).find(x => x.id === B.petId); if (!p) { S.battle = null; return; }
-    Object.assign(B, { me: r.me, opp: r.opp, keeper: r.keeper, turn: r.turns + 1 });
+    Object.assign(B, { me: r.me, opp: r.opp, keeper: r.keeper, turn: r.turns + 1, protected: !!r.protected, oppDied: !!r.oppDied, oppSaved: !!r.oppSaved });
     this.fightEnd(p, r.win, B, r.quit);
   }
 
@@ -606,6 +628,12 @@ export class Game {
       case 'spar': {
         const why = this.cantFight(p); if (why) return void this.say(why);
         p.energy -= 20; return void this.startFight(p, 'spar');
+      }
+      case 'comeback': {
+        if (!(S.comeback > 0)) return;
+        if (p.lvl < SPAR_CAP) { while (p.lvl < SPAR_CAP) this.addXp(p, need(p.lvl) - p.xp, SPAR_CAP); this.say(`${p.name} jumps to level ${SPAR_CAP}!`, 6000); }
+        else { S.coins += 100; p.boost = (p.boost || 0) + 5; this.say(`${p.name} is already level ${SPAR_CAP}+, so the boost gives 100 coins and 5 double-XP fights.`, 7000); }
+        S.comeback--; this.log(`Comeback boost used on ${p.name}.`); this.ev('comeback', p, { lvl: p.lvl }); return;
       }
       case 'wake': {
         if (!(p.koUntil > this.now)) return;

@@ -38,6 +38,12 @@ New for multiplayer:
   room. After 9 to 20 s with no one free, it falls back to another player's saved Kino or a made-up AI keeper
   (src/game/keepers.ts) that looks like any other player. Missed turns play Guard twice, then the AI plays for you.
   Live rooms don't survive a server restart; the fight is called off with no effect.
+- **Weekend tournament (src/server/tournament.ts):** sign-ups Monday to Saturday noon US Eastern (level 20+,
+  150 coins, type the Kino's name to confirm). Single-elimination live death matches Saturday and Sunday evenings,
+  30 minute windows (a no-show loses by walkover, nobody dies), then the champion's title match Sunday 8 PM ET.
+  Losing kills the Kino unless a guardian charm saves it or the keeper was disconnected for half the fight. Winners
+  of a death match get a trophy and a bloodline egg; losers get a comeback boost. Prize pool 50/20/10/10. Needs
+  `supabase/migrations/0003_game_kv.sql`. Test tools add "run a fast tournament now".
 - **Cross-player breeding:** turn on "Open to other keepers" for a level 20+ pet. Others pay 100 coins to breed with
   it and you get 60. If there aren't enough real studs yet, wild champions fill the list.
 - **Pet chat** through Claude (Haiku 5.5 by default), 20 free messages a day per player, with a word filter on what
