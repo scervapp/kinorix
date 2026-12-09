@@ -15,9 +15,23 @@ const now = () => Date.now() + SKEW;
 const today = () => dayKey(S, now());
 
 /* ---------------- network ---------------- */
-async function api(path, body) {
+// Sign-in tokens last an hour and phones pause the refresh timer while the app is in the background.
+// So always ask Supabase for the current token (it refreshes an expired one from the saved session),
+// and on a 401 force one refresh and retry before giving up. Only a failed refresh signs you out.
+async function freshToken(force = false) {
+  if (!sb) return TOKEN;
+  try {
+    const { data } = force ? await sb.auth.refreshSession() : await sb.auth.getSession();
+    if (data.session) TOKEN = data.session.access_token;
+    else if (force) return '';
+  } catch { if (force) return ''; }
+  return TOKEN;
+}
+async function api(path, body, retried = false) {
+  await freshToken();
   const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + TOKEN }, body: body ? JSON.stringify(body) : undefined });
   const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && !retried && sb && await freshToken(true)) return api(path, body, true);
   if (r.status === 401) { await signOut(); throw new Error('signed out'); }
   if (!r.ok) { toast(d.error || 'Something went wrong.'); throw new Error(d.error || r.status); }
   if (d.state) { S = d.state; PANTRY = d.pantryTotal || 0; SKEW = (d.now || Date.now()) - Date.now(); }
