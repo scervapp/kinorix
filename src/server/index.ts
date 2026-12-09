@@ -11,6 +11,7 @@ import { SupabaseStore, MemoryStore, type Store, type PubPet } from './store.js'
 import { petReply, aiEnabled } from './ai.js';
 import { awardHonors } from '../game/honors.js';
 import { initTournament, enter as tEnter, withdraw as tWithdraw, ready as tReady, view as tView, testFast as tTestFast, tickNow as tTick } from './tournament.js';
+import { makeStripe, payInfo, createCheckout, handleWebhook, checkReturn, type PayDeps } from './pay.js';
 import { initArena, dropStaleLive, fightView, queueView, joinQueue, leaveQueue, pollQueue, liveMove, liveQuit, liveView, rooms } from './arena.js';
 
 const PORT = +(process.env.PORT || 8787);
@@ -25,6 +26,8 @@ const TEST_TOOLS = process.env.ALLOW_TEST_TOOLS === '1' || DEV;
 const WEB_DIR = path.resolve(process.env.WEB_DIR || 'dist/web');
 
 const store: Store = DEV ? new MemoryStore() : new SupabaseStore(SUPABASE_URL, SERVICE_KEY);
+const STRIPE_KEY = process.env.STRIPE_SECRET_KEY || '';
+const pay: PayDeps = { store, stripe: makeStripe(STRIPE_KEY), webhookSecret: process.env.STRIPE_WEBHOOK_SECRET || '', testMode: !/^(sk|rk)_live_/.test(STRIPE_KEY) };
 const authClient = DEV ? null : createClient(SUPABASE_URL, SUPABASE_ANON_KEY || SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
 /* ---------- auth ---------- */
@@ -41,6 +44,26 @@ async function userFrom(req: http.IncomingMessage): Promise<string | null> {
   tokenCache.set(tok, { uid: data.user.id, exp: Date.now() + 5 * 60000 });
   if (tokenCache.size > 5000) tokenCache.clear();
   return data.user.id;
+}
+
+/** Guest (anonymous) accounts can't buy coins: if they lose the device, the coins would be gone. */
+async function isGuest(req: http.IncomingMessage): Promise<boolean> {
+  if (DEV) return false;
+  const tok = (req.headers.authorization || '').slice(7);
+  const { data } = await authClient!.auth.getUser(tok);
+  return !data.user || !!(data.user as any).is_anonymous;
+}
+/** Where Stripe sends the player back to after paying. */
+function baseUrl(req: http.IncomingMessage) {
+  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, '');
+  if (CANONICAL_HOST) return 'https://' + CANONICAL_HOST;
+  const o = String(req.headers.origin || '');
+  return /^https?:\/\/[\w.:-]+$/.test(o) ? o : `http://localhost:${PORT}`;
+}
+async function readRaw(req: http.IncomingMessage, max = 1 << 20): Promise<Buffer> {
+  let n = 0; const chunks: Buffer[] = [];
+  for await (const c of req) { n += c.length; if (n > max) throw new Error('too large'); chunks.push(c as Buffer); }
+  return Buffer.concat(chunks);
 }
 
 /* ---------- per-player lock and rate limit ---------- */
@@ -161,6 +184,11 @@ const server = http.createServer(async (req, res) => {
   try {
     if (!url.startsWith('/api/')) return serveStatic(req, res);
     if (url === '/api/health') return send(res, 200, { ok: true, store: store.kind, ai: aiEnabled() });
+    if (url === '/api/stripe/webhook' && req.method === 'POST') {
+      // Signed by Stripe; no player sign-in. Coins are granted from here.
+      const r = await handleWebhook(pay, await readRaw(req), String(req.headers['stripe-signature'] || ''));
+      return send(res, r.code, r.body);
+    }
     if (url === '/api/config') return send(res, 200, { dev: DEV, testTools: TEST_TOOLS, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY, hcaptchaSiteKey: HCAPTCHA_SITE_KEY, ai: aiEnabled() });
 
     const uid = await userFrom(req);
@@ -217,6 +245,25 @@ const server = http.createServer(async (req, res) => {
       const o = await run(uid, function tourneyState(g) { g.advance(); });
       return send(res, 200, reply(o, uid, { tourney: await tView(uid), error: err || null }));
     }
+    if (url === '/api/pay' && req.method === 'GET') {
+      const loaded = await store.load(uid);
+      return send(res, 200, await payInfo(pay, uid, loaded?.state || freshState(), await isGuest(req)));
+    }
+    if (url === '/api/pay' && req.method === 'POST') {
+      if (limited('pay:' + uid, 0.2, 3)) return send(res, 429, { error: 'One moment, then try again.' });
+      const body = await readJson(req), k = String(body.k || '');
+      if (k === 'checkout') {
+        const loaded = await store.load(uid);
+        const r = await createCheckout(pay, uid, loaded?.state || freshState(), { pack: String(body.pack || ''), parentOk: body.parentOk === true, guest: await isGuest(req), baseUrl: baseUrl(req) });
+        return send(res, r.error ? 400 : 200, r);
+      }
+      if (k === 'return') {
+        const r = await checkReturn(pay, uid, String(body.session || ''));
+        const o = await run(uid, function payReturn(g) { g.advance(); });
+        return send(res, 200, reply(o, uid, { pay: r }));
+      }
+      return send(res, 400, { error: 'Unknown action.' });
+    }
     if (url === '/api/chat' && req.method === 'POST') {
       if (limited('chat:' + uid, 0.5, 3)) return send(res, 429, { error: 'Your pet needs a second to think.' });
       const body = await readJson(req);
@@ -244,5 +291,6 @@ initTournament(store, run, TEST_TOOLS);
 void rooms;
 server.listen(PORT, () => {
   console.log(`Kinorix server on http://localhost:${PORT}  store=${store.kind}  ai=${aiEnabled() ? 'on' : 'off (set ANTHROPIC_API_KEY)'}  testTools=${TEST_TOOLS}`);
+  console.log(`Payments: ${pay.stripe && pay.webhookSecret ? (pay.testMode ? 'Stripe TEST mode' : 'Stripe LIVE') : 'off (set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET)'}`);
   if (DEV) console.log('DEV mode: no Supabase keys set, using .data/dev-db.json and dev sign-in.');
 });

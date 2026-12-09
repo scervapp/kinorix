@@ -116,6 +116,7 @@ async function start() {
   $('aiNote').textContent = CFG.ai ? `Replies come from Claude, using your Kino's personality, mood and memories. ${FREE_CHAT_PER_DAY} free messages a day.` : 'Kino AI is not switched on for this server yet, so your Kino uses simple lines.';
   sceneKey = ''; $('below').dataset.mode = ''; setTab(TAB); render();
   api('tourney').then(renderTourney).catch(() => {});
+  loadPay();
   if (!window.__loop) {
     window.__loop = 1;
     let n = 0;
@@ -130,6 +131,61 @@ async function start() {
     }, 1000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) api('state').then(render).catch(() => {}); });
   }
+}
+
+/* ---------------- coin packs (real money, Stripe) ---------------- */
+// The server decides everything: who may buy, a teen's monthly limit, and when coins arrive (only after Stripe confirms).
+let PAY = null, PAYSEL = '', PAYBUSY = false;
+const usd = c => '$' + (c / 100).toFixed(2);
+async function loadPay() {
+  try { PAY = await api('pay'); } catch { PAY = null; }
+  const q = new URLSearchParams(location.search), back = q.get('paid');
+  if (back) {
+    history.replaceState(null, '', location.pathname);
+    if (back === 'cancel') toast('Payment cancelled. No money was taken.');
+    else {
+      setTab('more');
+      for (let i = 0; i < 6; i++) { // the webhook usually lands first; this double-checks with Stripe
+        const d = await api('pay', { k: 'return', session: back }).catch(() => null);
+        if (d?.pay?.status === 'paid') { render(); toast(`Payment done. ${d.pay.coins} coins added!`); break; }
+        if (d?.pay?.status === 'expired' || d?.pay?.status === 'unknown') { toast('That checkout did not finish. No coins were added.'); break; }
+        await new Promise(r => setTimeout(r, 2500));
+      }
+      PAY = await api('pay').catch(() => PAY);
+    }
+  }
+  renderCoins();
+}
+function choosePack(id) {
+  if (id === 'cancel') { PAYSEL = ''; return renderCoins(); }
+  if (PAY?.teen && PAYSEL !== id) { PAYSEL = id; return renderCoins(); }
+  return checkout(id, PAY?.teen ? $('parentok')?.checked === true : false);
+}
+async function checkout(pack, parentOk) {
+  if (PAYBUSY) return; PAYBUSY = true; renderCoins();
+  try { const d = await api('pay', { k: 'checkout', pack, parentOk }); if (d.url) { location.href = d.url; return; } }
+  catch { /* toast shown */ } finally { PAYBUSY = false; }
+  renderCoins();
+}
+function renderCoins() {
+  const el = $('coins'); if (!el) return;
+  if (!PAY || !PAY.enabled) { el.innerHTML = '<h2>Coin packs</h2><p class="note">Coin packs for real money are coming soon.</p>'; return; }
+  const left = PAY.teen ? Math.max(0, PAY.capCents - PAY.spentCents) : Infinity;
+  const sel = PAYSEL && PAY.packs.find(p => p.id === PAYSEL);
+  let body = '';
+  if (PAY.guest) body += `<div class="tbox">You're playing as a guest. To buy coins, add your email first so your Kinos and coins are saved to an account and can never be lost.<form class="row" id="saveacct" style="margin-top:8px"><input type="email" id="saveemail" placeholder="Your email" required aria-label="Email" style="flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);padding:0 12px;background:transparent;color:inherit"><button class="btn alt">Save account</button></form></div>`;
+  if (PAY.teen) body += `<p class="note">You're under 18, so a parent or guardian must approve and pay. Monthly limit ${usd(PAY.capCents)}, ${usd(left)} left this month.</p>`;
+  body += `<ul class="pets">${PAY.packs.map(p => `<li><span><b>${p.coins.toLocaleString()} coins</b> · ${usd(p.cents)}<br><small>${esc(p.name)}</small></span><button class="btn" data-pack="${p.id}" ${PAY.guest || PAYBUSY || p.cents > left ? 'disabled' : ''}>Buy</button></li>`).join('')}</ul>`;
+  if (sel) body += `<div class="tbox warn"><b>Parent or guardian: ${sel.coins.toLocaleString()} coins for ${usd(sel.cents)}</b><p class="note">Kinorix coins are used inside the game only. They have no cash value. There are no random prize boxes.</p><label style="display:flex;gap:10px;align-items:flex-start;margin:10px 0"><input type="checkbox" id="parentok"> <span>I am this player's parent or guardian and I approve this purchase.</span></label><div class="actions"><button class="btn" data-pack="${sel.id}" ${PAYBUSY ? 'disabled' : ''}>Continue to payment</button><button class="btn alt" data-pack="cancel">Cancel</button></div></div>`;
+  body += `<p class="note">Secure payment by Stripe. Coins arrive right after payment.${PAY.testMode ? ' <b>Test mode:</b> use card 4242 4242 4242 4242, any future date, any CVC. No real money moves.' : ''}</p>`;
+  el.innerHTML = `<h2>Coin packs</h2>${body}`;
+  const f = $('saveacct');
+  if (f) f.onsubmit = async e => {
+    e.preventDefault(); if (!sb) return;
+    // Turns this guest account into an email account with the same Kinos (Supabase sends a confirm link).
+    const { error } = await sb.auth.updateUser({ email: $('saveemail').value }, { emailRedirectTo: location.origin });
+    toast(error ? error.message : 'Check your email and tap the link to finish saving your account.');
+  };
 }
 
 /* ---------------- fights ---------------- */
@@ -285,7 +341,7 @@ function renderSide() {
   const q = S.q || { list: [] }, comm = S.comm || { mine: 0, claimed: [] }, tot = Math.min(CGOAL, Math.max(PANTRY, comm.mine)), pc = (tot / CGOAL) * 100;
   $('tasks').innerHTML = `<h2>Tasks</h2><ul class="pets">${q.list.map((x, i) => `<li><span><b>${QDEF[x.k][0]}</b> · ${x.n} / ${x.goal}<br><small>Reward: ${x.reward} coins</small></span><button class="btn" data-claimq="${i}" ${x.n >= x.goal && !x.claimed ? '' : 'disabled'}>${x.claimed ? 'Claimed' : 'Claim'}</button></li>`).join('')}</ul><p class="note">New tasks every day.</p>
   <h3 style="font-size:16px;margin-top:14px">Community goal: stock the pantry</h3><p class="note" style="margin-top:2px">Every keeper's foraging fills it. ${tot.toLocaleString()} of ${CGOAL.toLocaleString()} items this week. You added ${comm.mine}.</p><div class="bar" style="background:light-dark(#eadff1,#3a2c45);margin:8px 0"><b style="width:${pc}%;background:var(--leaf)"></b></div><div class="actions">${CMIL.map(([m, r, nd], i) => `<button class="btn alt" data-claimc="${i}" ${pc >= m && comm.mine >= nd && !comm.claimed.includes(i) ? '' : 'disabled'}>${m}%: ${comm.claimed.includes(i) ? 'claimed' : r + ' coins'}<br><small>you add ${nd}+</small></button>`).join('')}</div><p class="note">Resets weekly.</p>`;
-  $('shop').innerHTML = `<h2>Shop</h2><ul class="pets">${Object.entries(SHOP).map(([k, [c, n, d]]) => `<li><span><b>${n}</b> · ${c} coins<br><small>${d}</small></span><button class="btn" data-buy="${k}" ${S.coins < c ? 'disabled' : ''}>Buy</button></li>`).join('')}</ul><p class="note">Items for a Kino apply to the one you're caring for. Coin packs for real money are coming soon.</p>`;
+  $('shop').innerHTML = `<h2>Shop</h2><ul class="pets">${Object.entries(SHOP).map(([k, [c, n, d]]) => `<li><span><b>${n}</b> · ${c} coins<br><small>${d}</small></span><button class="btn" data-buy="${k}" ${S.coins < c ? 'disabled' : ''}>Buy</button></li>`).join('')}</ul><p class="note">Items for a Kino apply to the one you're caring for. Need more coins? See coin packs above.</p>`;
   const lines = {};
   for (const x of allPets(S).filter(x => x.status !== 'dead')) (lines[x.line || x.name] ??= []).push({ n: x.name, g: x.gen || 1, s: x.status === 'lost' ? 'lost' : 'alive' });
   for (const g of S.graves) (lines[g.line || g.name] ??= []).push({ n: g.name, g: g.gen || 1, s: g.cause === 'ran away' ? 'lost' : g.cause === 'legend' ? 'legend' : 'grave' });
@@ -412,7 +468,7 @@ const resetUi = () => { FOOD = REGPICK = BREED = false; };
 
 /* ---------------- input ---------------- */
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-tab],[data-act],[data-ui],[data-move],[data-fight],[data-tour],[data-pick],[data-breed],[data-hatchegg],[data-switch],[data-food],[data-buy],[data-claimq],[data-claimc],[data-warm],[data-region]');
+  const t = e.target.closest('[data-tab],[data-act],[data-ui],[data-move],[data-fight],[data-tour],[data-pick],[data-breed],[data-hatchegg],[data-switch],[data-food],[data-buy],[data-pack],[data-claimq],[data-claimc],[data-warm],[data-region]');
   if (!t || !S) return;
   const d = t.dataset;
   if (d.tab) return setTab(d.tab);
@@ -444,6 +500,7 @@ document.addEventListener('click', async e => {
   if (d.claimq != null) return act('claimQ', { i: +d.claimq });
   if (d.claimc != null) return act('claimC', { i: +d.claimc });
   if (d.buy) return act('buy', { item: d.buy });
+  if (d.pack) return choosePack(d.pack);
   if (d.switch != null) { resetUi(); sceneKey = ''; return act('switch', { i: +d.switch }); }
   if (d.breed != null) { resetUi(); return act('breed', { i: +d.breed }); }
   if (d.hatchegg != null) { const i = +d.hatchegg; const name = ($('egg-' + i)?.value || '').trim(); document.activeElement?.blur?.(); sceneKey = ''; return act('hatchEgg', { i, name }); }

@@ -4,7 +4,7 @@
 // so meters move smoothly between server responses; the server's answer always wins.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
-  SP, SPECIES, EL, ROLE, REG, POW, ELD, RIVALS, FOODS, QDEF, WEEK, CGOAL, CMIL, SHOP, GENES, UNL, GLABEL,
+  SP, SPECIES, EL, ROLE, REG, POW, ELD, RIVALS, FOODS, QDEF, WEEK, CGOAL, CMIL, SHOP, GENES, UNL, GLABEL, COIN_PACKS,
   STUD_FEE, STUD_REWARD, BREED_LVL, BLOOD_LVL, SPAR_CAP, MAX_LVL, FREE_CHAT_PER_DAY,
   adv, powKey, need, clamp, rnd, pick, type Sp,
 } from './data.js';
@@ -537,6 +537,12 @@ export class Game {
           p.losses++;
           this.log(`${d.attackerOwner}'s ${d.attacker} beat ${p.name} in the arena.`);
         }
+      } else if (it.kind === 'purchase') {
+        // Coins bought with real money. Only the server's verified Stripe webhook writes this message.
+        S.coins += d.coins || 0; this.log(`Thank you! ${d.coins} coins were added from your ${COIN_PACKS[d.pack]?.[2] || 'coin pack'}.`); this.say(`+${d.coins} coins!`, 6000);
+      } else if (it.kind === 'refund') {
+        const c = Math.min(S.coins, d.coins || 0); S.coins -= c;
+        this.log(`A coin pack was refunded, so ${c} coins were taken back.`);
       } else if (it.kind === 'gift') {
         S.coins += d.coins || 0; this.log(d.note || `You received ${d.coins} coins.`);
       }
