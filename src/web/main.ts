@@ -106,7 +106,7 @@ async function start() {
   if (S.tzOff !== new Date().getTimezoneOffset()) api('act', { k: 'tz', a: { tzOff: new Date().getTimezoneOffset() } }).catch(() => {});
   $('who').textContent = `Signed in as ${S.name || 'keeper'}${sb ? '' : ' (local dev mode)'}.`;
   $('aiNote').textContent = CFG.ai ? `Replies come from Claude, using your Kino's personality, mood and memories. ${FREE_CHAT_PER_DAY} free messages a day.` : 'Kino AI is not switched on for this server yet, so your Kino uses simple lines.';
-  sceneKey = ''; $('below').dataset.mode = ''; render();
+  sceneKey = ''; $('below').dataset.mode = ''; setTab(TAB); render();
   api('tourney').then(renderTourney).catch(() => {});
   if (!window.__loop) {
     window.__loop = 1;
@@ -116,7 +116,7 @@ async function start() {
       const before = S.pet && S.pet.status;
       new Game(S, { now: now(), pantryTotal: PANTRY, testTools: CFG.testTools }).advance(); // display only; the server is the authority
       if (S.pet && S.pet.status !== before) sceneKey = '';
-      renderScreen(); renderBelow(); if (++n % 5 === 0) renderSide();
+      renderScreen(); renderBelow(); renderHud(); if (++n % 5 === 0) renderSide();
       if (n % 60 === 0 && !busy) api('state').then(render).catch(() => {});
       if (Date.now() > bubbleT) $('bubble')?.classList.remove('on');
     }, 1000);
@@ -126,13 +126,14 @@ async function start() {
 
 /* ---------------- fights ---------------- */
 // The server sends the same fight view whether the rival is a live keeper or an AI one.
+let TAB = localStorage.getItem('kinorix-tab') || 'home';
 let FIGHT = null, QUEUE = null, TOUR = null, TENTER = false, TLAST = 0;
 const FT = { id: null, shownTurn: 0, waitUntil: 0, revealUntil: 0, reveal: null, prev: null, deadline: 0, start: 0, oppLockAt: null, locked: null, lastPoll: 0, polling: false };
 const MOVE_TIP = { quick: 'Fast light hit. Beats Dodge, blocked by Guard.', heavy: 'Big hit that lands last. Beats Quick and Feint, dodged by Dodge.', feint: 'Breaks a Guard and staggers. Loses to Quick and Dodge.', guard: 'Blocks Quick, halves Heavy, +1 energy. Broken by Feint.', dodge: 'Avoids Heavy and Feint. Caught by Quick. Not twice in a row.' };
 function setFight(v) {
   if (!v) { FIGHT = null; FT.id = null; FT.locked = null; return; }
   const t = Date.now();
-  if (v.id !== FT.id) { FT.id = v.id; FT.shownTurn = v.last?.turn || 0; FT.waitUntil = FT.revealUntil = 0; FT.reveal = v.last; FT.prev = null; FT.locked = null; }
+  if (v.id !== FT.id) { if (!v.over) setTab('home'); FT.id = v.id; FT.shownTurn = v.last?.turn || 0; FT.waitUntil = FT.revealUntil = 0; FT.reveal = v.last; FT.prev = null; FT.locked = null; }
   if (v.last && v.last.turn > FT.shownTurn) {
     FT.prev = FIGHT ? { me: FIGHT.me.hp, opp: FIGHT.opp.hp, meEn: FIGHT.me.en, oppEn: FIGHT.opp.en } : null;
     FT.shownTurn = v.last.turn; FT.reveal = v.last; FT.waitUntil = t + (v.last.revealIn || 0); FT.revealUntil = FT.waitUntil + 2600; FT.locked = null;
@@ -235,7 +236,7 @@ function renderBelow() {
   for (const id of ['sparb', 'forageb', 'rankedb', 'trainb']) $(id).disabled = ko || p.rest > 0;
   $('wakeb').hidden = !ko; if (ko) $('wakeb').textContent = `Wake now (${wakeCost(p, now())} coins)`;
   $('honorb').hidden = p.lvl < 50;
-  $('breedb').textContent = p.lvl >= BREED_LVL ? (p.rest > 0 ? `Resting ${Math.ceil(p.rest / 60)}h` : 'Breed') : 'Breed: unlocks at Lv 20'; $('breedb').disabled = p.lvl < BREED_LVL || p.rest > 0;
+  $('breedb').textContent = p.lvl >= BREED_LVL ? (p.rest > 0 ? `Resting ${Math.ceil(p.rest / 60)}h` : 'Breed') : 'Breed: unlocks at Lv 20'; $('breedb').disabled = p.lvl < BREED_LVL || p.rest > 0; $('breedb').hidden = p.lvl < BREED_LVL;
   $('studb').hidden = p.lvl < BREED_LVL; $('studb').textContent = p.stud ? 'Open to other keepers: on' : 'Open to other keepers: off'; $('studb').dataset.on = p.stud ? '0' : '1';
   $('stat').textContent = [`Gen ${p.gen || 1} of the ${p.line || p.name} line`, p.wounds ? `${p.wounds} wound${p.wounds > 1 ? 's' : ''}` : '', p.rest > 0 ? `resting ${Math.ceil(p.rest / 60)}h` : '', ko ? `knocked out, wakes in ${Math.floor(Math.ceil(koLeft / 6e4) / 60)}h ${Math.ceil(koLeft / 6e4) % 60}m` : '', p.ancestor ? `spirit of ${p.ancestor}` : ''].filter(Boolean).join(' · ');
 }
@@ -250,7 +251,7 @@ function fightPanel(b, p) {
   if (ph === 'reveal') return head + rv;
   if (ph === 'wait') return `${head}<div class="confirm"><h3>Locked in${FT.locked && FT.locked.m !== '?' ? ': ' + esc(moveLabel(b.me, FT.locked.m)) : ''}</h3><p id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</p></div>`;
   const started = Date.now() >= FT.start;
-  return `${head}<div class="ftimer"><b id="ftimer"></b></div><p class="note fline"><span id="fsecs"></span> · <span id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</span> · ${hist}</p><div class="moves">${b.moves.map(x => `<button class="move" data-move="${x.m}" ${x.why || !started ? 'disabled' : ''} title="${esc(MOVE_TIP[x.m] || '')}"><b>${esc(x.name)}</b><small>${x.cost ? x.cost + ' energy' : 'free'}${x.why ? ' · ' + esc(x.why) : ''}</small><small class="tip">${esc(MOVE_TIP[x.m] || (x.m === 'elder' ? ELD[p.sp][1] : POW[powKey(p)]?.[1] || ''))}</small></button>`).join('')}</div><div class="actions"><button class="btn alt" data-fight="forfeit">Give up</button></div>`;
+  return `${head}<div class="ftimer"><b id="ftimer"></b></div><p class="note fline"><span id="fsecs"></span> · <span id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</span> · ${hist}</p><div class="moves">${b.moves.map(x => `<button class="move" data-move="${x.m}" ${x.why || !started ? 'disabled' : ''} title="${esc(MOVE_TIP[x.m] || '')}"><b>${esc(x.name)}</b><small>${x.cost ? x.cost + ' energy' : 'free'}${x.why ? ' · ' + esc(x.why) : ''}</small><small class="tip">${esc(MOVE_TIP[x.m] || (x.m === 'elder' ? ELD[p.sp][1] : POW[powKey(p)]?.[1] || ''))}</small></button>`).join('')}</div><p class="note fline">Guard blocks Quick · Feint breaks Guard · Dodge beats Heavy and Feint · Quick catches Dodge</p><div class="actions"><button class="btn alt" data-fight="forfeit">Give up</button></div>`;
 }
 const MOVE_NAMES = { quick: 'Quick strike', heavy: 'Heavy blow', feint: 'Feint', guard: 'Guard', dodge: 'Dodge', sulk: 'Sulk', stunned: 'Stunned' };
 function moveLabel(f, m) { return m === 'sig' ? POW[powKey(f)]?.[0] || 'Signature' : m === 'elder' ? ELD[f.sp]?.[0] || 'Elder power' : MOVE_NAMES[m] || m; }
@@ -334,14 +335,42 @@ function renderTourney() {
   if (CFG.testTools) body += `<div class="actions"><button class="chip" data-tour="test">Test: run a fast tournament now</button></div>`;
   el.innerHTML = `<h2>Weekend tournament</h2><p class="note"><span class="deathtag">Death matches</span> Real keepers only. Level ${T.lvl}+, ${T.fee} coins. ${sched}</p>${body}`;
 }
-function render() { if (!S) return; renderScreen(); renderBelow(); renderSide(); renderTourney(); }
+function setTab(t) {
+  TAB = t; localStorage.setItem('kinorix-tab', t);
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.dataset.view === t));
+  document.querySelectorAll('.tab').forEach(b => { if (b.dataset.tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  window.scrollTo(0, 0);
+}
+function badge(id, n) { const b = $('badge-' + id); if (!b) return; b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); }
+function renderHud() {
+  if (!S) return;
+  $('hudCoins').textContent = S.coins; $('hudLvl').textContent = plevel(S);
+  const mn = TOUR?.mine, open = mn && (mn.st === 'open' || mn.st === 'live');
+  $('hudTour').hidden = !open; if (open) $('hudTour').textContent = mn.st === 'live' ? 'Fighting' : mn.ready ? 'Waiting…' : 'Fight now!';
+  const q = S.q || { list: [] };
+  badge('more', q.list.filter(x => x.n >= x.goal && !x.claimed).length);
+  badge('kinos', S.eggs.filter(e => e.hatchIn <= 0).length + (S.comeback > 0 ? 1 : 0));
+  badge('fight', open && !mn.ready ? 1 : 0);
+  const fh = $('fightHub'), p = S.pet;
+  if (fh && p) {
+    const ko = p.koUntil > now(), dis = !p || p.status !== 'alive' || ko || p.rest > 0;
+    const key = [dis, p.energy >= 20, p.energy >= 15, p.name, !!FIGHT].join();
+    if (fh.dataset.k !== key) {
+      fh.dataset.k = key;
+      fh.innerHTML = `<h2>Fight</h2><p class="note">${ko ? `${esc(p.name)} is knocked out. Wake it from Home.` : `Each fight costs ${esc(p.name)} 20 energy. Losing outside the tournament is only a knockout.`}</p><div class="hub"><button class="btn risk" data-fight="queue" ${dis || p.energy < 20 || FIGHT ? 'disabled' : ''}>Ranked<small>XP to 50</small></button><button class="btn" data-act="spar" ${dis || p.energy < 20 || FIGHT ? 'disabled' : ''}>Spar<small>XP to 15</small></button><button class="btn" data-ui="forage" ${dis || p.energy < 15 || FIGHT ? 'disabled' : ''}>Forage<small>find food</small></button></div>`;
+    }
+  }
+}
+function render() { if (!S) return; renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); }
 const resetUi = () => { FOOD = REGPICK = BREED = false; };
 
 /* ---------------- input ---------------- */
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-act],[data-ui],[data-move],[data-fight],[data-tour],[data-pick],[data-breed],[data-hatchegg],[data-switch],[data-food],[data-buy],[data-claimq],[data-claimc],[data-warm],[data-region]');
+  const t = e.target.closest('[data-tab],[data-act],[data-ui],[data-move],[data-fight],[data-tour],[data-pick],[data-breed],[data-hatchegg],[data-switch],[data-food],[data-buy],[data-claimq],[data-claimc],[data-warm],[data-region]');
   if (!t || !S) return;
   const d = t.dataset;
+  if (d.tab) return setTab(d.tab);
+  if (d.fight === 'queue' || d.act === 'spar' || d.ui === 'forage' || d.act === 'switch' || d.switch != null) setTab('home');
   if (d.pick) { pickSp = d.pick; document.querySelectorAll('.pick').forEach(x => x.setAttribute('aria-pressed', x.dataset.pick === pickSp)); return; }
   if (d.ui) {
     const u = d.ui; resetUi();

@@ -127,6 +127,38 @@ button,input{font:inherit}
 @media(prefers-reduced-motion:reduce){.bob{animation:none}.bubble,.bar b,.track b,.hp b{transition:none}}
 @media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.picks{grid-template-columns:repeat(2,minmax(0,1fr))}.device{border-radius:28px;padding:12px 12px 16px}.picks small{display:none}.meters{font-size:13px}.btn{padding:0 14px}}
+
+/* app shell: HUD on top, one section at a time, tab bar at the bottom */
+.app{max-width:560px;margin:0 auto;min-height:100dvh}
+.appbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:var(--shell2);color:#fff}
+.brand{font-family:Fredoka,sans-serif;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.hudchips{display:flex;gap:6px;align-items:center;min-width:0}
+.hchip{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 10px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-size:14px;border:0;white-space:nowrap}
+.hchip b{font-family:Fredoka,sans-serif;font-weight:600;font-variant-numeric:tabular-nums}
+.hchip.coin svg{width:16px;height:16px;fill:none;stroke:var(--sun);stroke-width:2}
+#hudTour{background:#c23a3f;font-weight:700;cursor:pointer;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.7}}
+.views{padding:10px 10px calc(84px + env(safe-area-inset-bottom))}
+.view{display:none}.view.on{display:grid;gap:12px}
+.view .panel{padding:14px}
+.tabbar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(560px,100%);z-index:6;display:grid;grid-template-columns:repeat(5,1fr);background:var(--panel);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+.tab{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:56px;justify-content:center;border:0;background:none;color:var(--muted);font-size:12px;font-weight:700;cursor:pointer;border-radius:14px}
+.tab svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tab[aria-current=page]{color:var(--ink);background:light-dark(#f3ecf8,#33253e)}
+.tab[aria-current=page] svg{stroke:var(--shell);stroke-width:2.4}
+:root .tab[aria-current=page] svg{stroke:light-dark(var(--shell),var(--sun))}
+.badge{position:absolute;top:6px;right:calc(50% - 20px);min-width:16px;height:16px;border-radius:8px;background:#e5484d;color:#fff;font-size:10px;font-style:normal;line-height:16px;padding:0 4px}
+.device{border-radius:26px;padding:10px 10px 14px;box-shadow:inset 0 2px 0 rgba(255,255,255,.18),0 6px 0 #2a1238}
+.meters{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:6px 10px;margin:12px 4px 2px;font-size:13px}
+.meters span[id^=v-]{display:none}
+#below .actions{gap:8px;margin-top:12px}
+#below .btn{min-height:42px;font-size:15px;padding:0 12px}
+.talkp .chat{height:calc(100dvh - 330px);min-height:220px}
+.hub{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.hub .btn{flex-direction:column;display:flex;align-items:center;justify-content:center;min-height:76px;border-radius:18px;line-height:1.2}
+.moves{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.move{min-height:58px;padding:6px 10px}.move b{font-size:14px;line-height:1.2}.move .tip{display:none}
+.fhead{font-size:12px;margin-top:8px}.ftimer{margin-top:6px}
+.hub small{font-weight:400;font-size:12px;opacity:.8}
 </style>
 <style>
 .gate{max-width:520px;margin:6vh auto;padding:28px;background:var(--panel);border:1px solid var(--line);border-radius:24px}
@@ -139,26 +171,38 @@ button,input{font:inherit}
 </head>
 <body>
 <div id="gate" class="gate" hidden></div>
-<div id="game" hidden>
-<header class="band top">
-  <div>
-    <h1>Kinorix</h1>
-    <p>Raise a Kino that remembers. Everyday fights end in a knockout. Neglect and the weekend tournament do not forgive.</p>
-  </div>
-  <div class="toggles">
-    <span id="tools" class="toggles" hidden><label class="chip" for="fast"><input type="checkbox" id="fast"> Test speed: 1 minute = 1 hour</label><button class="chip" data-act="tlvl">Test: +5 Kino levels</button><button class="chip" data-act="tpl">Test: +10 player levels</button><button class="chip" data-act="tcoin">Test: +200 coins</button></span>
-    <button class="chip" id="installBtn" hidden>Add to home screen</button>
-  </div>
+<div id="game" class="app" hidden>
+<header class="appbar">
+  <b class="brand">Kinorix</b>
+  <span class="hudchips">
+    <button class="hchip" id="hudTour" data-tab="fight" hidden></button>
+    <span class="hchip" title="Player level">Lv <b id="hudLvl">1</b></span>
+    <span class="hchip coin" title="Coins"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 9.5h4.5a1.75 1.75 0 010 3.5h-3a1.75 1.75 0 000 3.5H15"/></svg><b id="hudCoins">0</b></span>
+  </span>
 </header>
-<main class="band grid">
-  <section class="device" aria-label="Your Kino">
-    <div class="screen" id="screen"></div>
-    <div id="below"></div>
+<main class="views">
+  <section class="view" data-view="home">
+    <section class="device" aria-label="Your Kino">
+      <div class="screen" id="screen"></div>
+      <div id="below"></div>
+    </section>
   </section>
-  <aside class="side">
-    <section class="panel" id="roster"></section>
+  <section class="view" data-view="fight">
+    <section class="panel" id="fightHub"></section>
     <section class="panel" id="tourney"></section>
-    <section class="panel">
+  </section>
+  <section class="view" data-view="kinos">
+    <section class="panel" id="roster"></section>
+    <section class="panel" id="persona"></section>
+    <section class="panel" id="nursery"></section>
+    <section class="panel" id="family" hidden></section>
+    <section class="panel" id="gravesP" hidden>
+      <h2>Graves and lost Kinos</h2>
+      <ul class="log" id="graves"></ul>
+    </section>
+  </section>
+  <section class="view" data-view="talk">
+    <section class="panel talkp">
       <h2 id="chatTitle">Talk</h2>
       <div class="chat" id="chat" aria-live="polite"></div>
       <form class="chatform" id="chatform">
@@ -167,26 +211,27 @@ button,input{font:inherit}
       </form>
       <p class="note" id="aiNote"></p>
     </section>
-    <section class="panel" id="persona"></section>
+  </section>
+  <section class="view" data-view="more">
+    <section class="panel" id="tasks"></section>
+    <section class="panel" id="shop"></section>
     <section class="panel">
       <h2>Memories</h2>
       <ul class="log" id="log"></ul>
     </section>
-    <section class="panel" id="tasks"></section>
-    <section class="panel" id="nursery"></section>
-    <section class="panel" id="shop"></section>
-    <section class="panel" id="family" hidden></section>
-    <section class="panel" id="gravesP" hidden>
-      <h2>Graves and lost Kinos</h2>
-      <ul class="log" id="graves"></ul>
+    <section class="panel">
+      <h2>Settings</h2>
+      <p class="note" id="who"></p>
+      <div class="toggles">
+        <button class="chip" id="installBtn" hidden>Add to home screen</button>
+        <span id="tools" class="toggles" hidden><label class="chip" for="fast"><input type="checkbox" id="fast"> Test speed: 1 minute = 1 hour</label><button class="chip" data-act="tlvl">Test: +5 Kino levels</button><button class="chip" data-act="tpl">Test: +10 player levels</button><button class="chip" data-act="tcoin">Test: +200 coins</button></span>
+      </div>
+      <p class="note"><a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a></p>
+      <button class="btn alt" id="signout">Sign out</button>
     </section>
-  </aside>
+  </section>
 </main>
-<footer class="band foot">
-  <span id="who"></span>
-  <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a>
-  <button class="link" id="signout">Sign out</button>
-</footer>
+<nav class="tabbar" aria-label="Sections"><button class="tab" data-tab="home" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>Home</span><i class="badge" id="badge-home" hidden></i></button><button class="tab" data-tab="fight" aria-label="Fight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l6-6M14 4l6 6-9 9H5v-6z"/></svg><span>Fight</span><i class="badge" id="badge-fight" hidden></i></button><button class="tab" data-tab="kinos" aria-label="Kinos"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 20c0-3 2-5 5-5s5 2 5 5M11 20c0-3 2-5 5-5s5 2 5 5"/></svg><span>Kinos</span><i class="badge" id="badge-kinos" hidden></i></button><button class="tab" data-tab="talk" aria-label="Talk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Talk</span><i class="badge" id="badge-talk" hidden></i></button><button class="tab" data-tab="more" aria-label="More"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg><span>More</span><i class="badge" id="badge-more" hidden></i></button></nav>
 </div>
 <script type="module" src="/main.ts"></script>
 </body>
