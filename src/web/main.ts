@@ -94,10 +94,17 @@ function showSetup() {
   $('game').hidden = true; const g = $('gate'); g.hidden = false;
   g.innerHTML = `<h1>Welcome, keeper</h1><p>One quick step before your egg hatches.</p>
   <form id="setup"><div class="row"><input type="text" id="kname" maxlength="20" placeholder="Your keeper name (other players see it)" required></div>
-  <label><input type="checkbox" id="adult" required> I am 18 or older and agree to the <a href="/terms.html" target="_blank">terms</a> and <a href="/privacy.html" target="_blank">privacy policy</a>.</label>
+  <div class="row" style="gap:10px"><label class="note sel">Birth month<select id="bm" required><option value="">Month</option>${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((m, i) => `<option value="${i + 1}">${m}</option>`).join('')}</select></label><label class="note sel">Birth year<select id="by" required><option value="">Year</option>${Array.from({ length: 100 }, (_, i) => new Date().getFullYear() - i).map(y => `<option>${y}</option>`).join('')}</select></label></div>
+  <label class="chk"><input type="checkbox" id="terms" required> I agree to the <a href="/terms.html" target="_blank">terms</a> and <a href="/privacy.html" target="_blank">privacy policy</a>. If I am under 18, a parent or guardian has said I can play.</label>
   <p class="note">Kinos in Kinorix can die for good from neglect, or in the opt-in weekend tournament. Kino chat is written by AI.</p>
   <div class="actions"><button class="btn">Start</button></div></form>`;
-  $('setup').onsubmit = async e => { e.preventDefault(); await act('setup', { adult: $('adult').checked, name: $('kname').value, tzOff: new Date().getTimezoneOffset() }); if (S.ageOk) start(); };
+  if (localStorage.getItem('kinorix-age-no') && Date.now() - +localStorage.getItem('kinorix-age-no') < 864e5) { g.innerHTML = `<h1>Sorry</h1><p>Kinorix is for players 13 and over. Come back when you're older!</p>`; return; }
+  $('setup').onsubmit = async e => {
+    e.preventDefault();
+    const by = +$('by').value, bm = +$('bm').value, d = new Date(), age = d.getFullYear() - by - (d.getMonth() + 1 < bm ? 1 : 0);
+    if (by && bm && age < 13) { localStorage.setItem('kinorix-age-no', String(Date.now())); return showSetup(); }
+    await act('setup', { by, bm, terms: $('terms').checked, name: $('kname').value, tzOff: new Date().getTimezoneOffset() }); if (S.ageOk) start();
+  };
 }
 async function start() {
   try { await api('state'); } catch { return; }

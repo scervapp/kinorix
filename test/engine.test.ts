@@ -5,12 +5,25 @@ import { Game, freshState, clientView } from '../src/game/engine.js';
 const T0 = Date.UTC(2026, 11, 8, 15);
 const play = (S: any, k: string, a: any = {}, at = T0, ctx: any = {}) => { const g = new Game(S, { now: at, testTools: true, ...ctx }); g.act(k, a); return g; };
 
-test('sign-up needs adult confirmation', () => {
+test('sign-up: 13+ age screen, teen flag, chat safety', () => {
   const S = freshState(T0);
-  play(S, 'setup', { adult: false, name: 'Karl' });
-  assert.equal(S.ageOk, undefined);
-  play(S, 'setup', { adult: true, name: 'Karl', tzOff: 300 });
-  assert.equal(S.name, 'Karl');
+  play(S, 'setup', { by: 2015, bm: 1, terms: true, name: 'Kid' });
+  assert.equal(S.ageOk, undefined, 'under 13 is refused');
+  play(S, 'setup', { by: 2000, bm: 1, name: 'Karl' });
+  assert.equal(S.ageOk, undefined, 'terms must be accepted');
+  play(S, 'setup', { by: 2011, bm: 6, terms: true, name: 'Teen', tzOff: 300 });
+  assert.equal(S.name, 'Teen');
+  assert.equal(S.teenUntil, Date.UTC(2029, 5, 1), '13-year-old is a teen until 18');
+  const A = freshState(T0);
+  play(A, 'setup', { by: 1990, bm: 3, terms: true, name: 'Karl' });
+  assert.equal(A.teenUntil, 0);
+  play(S, 'hatch', { sp: 'ember', name: 'Sparky' });
+  const say = (t: string) => { const g = new Game(S, { now: T0 }); const r = g.chatBegin(t); return { r, last: S.pet.chat.at(-1).t }; };
+  assert.ok(say('I want to kill myself').last.includes('988'), 'crisis talk gets help lines, not the AI');
+  assert.ok(say('my snap is cool_kid22').r.blocked, 'contact details stay out of chat');
+  assert.ok(say('text me 555-123-4567').r.blocked);
+  assert.ok(!say('I made spicy noodles for the class').r.blocked, 'ordinary words are not blocked');
+  assert.ok(say('want some weed').r.blocked);
 });
 
 test('starter, care, and server-clock decay', () => {
