@@ -158,6 +158,25 @@ button,input{font:inherit}
 .hub .btn{flex-direction:column;display:flex;align-items:center;justify-content:center;min-height:76px;border-radius:18px;line-height:1.2}
 .moves{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.move{min-height:58px;padding:6px 10px}.move b{font-size:14px;line-height:1.2}.move .tip{display:none}
 .fhead{font-size:12px;margin-top:8px}.ftimer{margin-top:6px}
+.icons{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin-top:12px}
+.ibtn{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;color:#f2eaf6;cursor:pointer;padding:0;font:inherit}
+.ibtn .ic{position:relative;display:grid;place-items:center;width:min(42px,100%);aspect-ratio:1;border-radius:13px;background:#fff6e6;box-shadow:0 3px 0 #b79fcc}
+.ibtn svg{width:72%;height:72%}
+.ibtn small{font-size:10.5px;font-weight:700;white-space:nowrap}
+.ibtn.risk .ic{background:#5b1f2a;box-shadow:0 3px 0 #2e0d14}
+.ibtn:active:not(:disabled) .ic{transform:translateY(2px);box-shadow:0 1px 0 #b79fcc}
+.ibtn:disabled{opacity:.4;cursor:not-allowed}
+.ibtn i{position:absolute;top:-6px;right:-6px;min-width:17px;height:17px;border-radius:9px;line-height:17px!important;background:#fff;color:#2a1238;font:700 11px/20px Nunito,sans-serif;font-style:normal;padding:0 5px;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+#acts2:empty,#acts2:not(:has(button:not([hidden]))){display:none}
+.screen.home{aspect-ratio:400/330;cursor:zoom-in}
+.zoomhint{position:absolute;left:10px;bottom:10px;background:rgba(255,255,255,.88);color:#22152b;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;pointer-events:none}
+.closeup{position:fixed;inset:0;z-index:20;background:radial-gradient(circle at 50% 38%,#fff6e6,#cdb8dc 70%,#4b2a63);display:flex;flex-direction:column;overflow-y:auto}
+.closeup .cu-pet{flex:none;width:min(92vw,520px);margin:calc(10px + env(safe-area-inset-top)) auto 0}
+.closeup .cu-pet svg{width:100%;height:auto;display:block}
+.closeup .cu-card{background:var(--panel);color:var(--ink);border-radius:22px 22px 0 0;padding:16px 18px calc(18px + env(safe-area-inset-bottom));margin-top:auto;width:min(100%,560px);align-self:center}
+.closeup .cu-x{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.9);font-size:22px;cursor:pointer;color:#22152b}
+.closeup .cu-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.closeup .cu-head h2{margin:0}
 .hub small{font-weight:400;font-size:12px;opacity:.8}
 </style>
 <style>

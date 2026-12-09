@@ -206,11 +206,22 @@ function renderScreen() {
   } else {
     const st = gst(p), h = new Date().getHours();
     key = [p.id, p.lvl, p.sp, p.stage, p.branch, p.mood > 65 ? 2 : p.mood < 30 ? 0 : 1, p.mood > 45, p.energy < 8, p.clean < 30, p.health < 40, p.wounds, h < 6 || h >= 20].join();
-    html = `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice">${backdrop(S.region)}<g transform="translate(300 204)"><ellipse cx="22" cy="24" rx="26" ry="5" fill="#000" opacity=".15"/><path d="M0 8h44l-6 16H6Z" fill="#e5484d"/><ellipse cx="22" cy="8" rx="22" ry="5" fill="#c23a3f"/><ellipse cx="22" cy="7" rx="16" ry="3" fill="${p.hunger > 40 ? '#c98a4a' : '#7a3030'}"/></g><g transform="translate(100 46)"><g class="bob">${petSvg(p.sp, p.stage, p.branch, st)}</g></g></svg><div class="hud"><span class="tag">${esc(p.name)} · ${esc(speciesName(p))}</span><span class="tag">Lv ${p.lvl}</span></div>`;
+    html = `<svg viewBox="0 -70 400 330" preserveAspectRatio="xMidYMax slice">${backdrop(S.region)}<g transform="translate(300 204)"><ellipse cx="22" cy="24" rx="26" ry="5" fill="#000" opacity=".15"/><path d="M0 8h44l-6 16H6Z" fill="#e5484d"/><ellipse cx="22" cy="8" rx="22" ry="5" fill="#c23a3f"/><ellipse cx="22" cy="7" rx="16" ry="3" fill="${p.hunger > 40 ? '#c98a4a' : '#7a3030'}"/></g><g transform="translate(80 -8) scale(1.2)"><g class="bob">${petSvg(p.sp, p.stage, p.branch, st)}</g></g></svg><span class="zoomhint">Tap to look closer</span><div class="hud"><span class="tag">${esc(p.name)} · ${esc(speciesName(p))}</span><span class="tag">Lv ${p.lvl}</span></div>`;
   }
+  el.classList.toggle('home', !!(p && !b && p.status === 'alive'));
   if (key !== sceneKey) { sceneKey = key; el.innerHTML = html + '<div class="bubble" id="bubble"></div>'; if (Date.now() < bubbleT) { $('bubble').classList.add('on'); $('bubble').textContent = bubbleTxt; } }
 }
 
+const ICONS = [
+  ['data-ui="feed"', '', 'Feed', '<path d="M2.5 11h19a9.5 8 0 01-19 0z" fill="#e5484d"/><path d="M2.5 11h19" stroke="#a52a2e" stroke-width="1.5"/><circle cx="8" cy="9.5" r="2" fill="#c98a4a"/><circle cx="12" cy="8.5" r="2.4" fill="#d99a55"/><circle cx="16" cy="9.5" r="2" fill="#c98a4a"/>'],
+  ['data-act="water"', 'waterb', 'Water', '<path d="M12 2.5c4 5 6.5 8.3 6.5 11.7a6.5 6.5 0 01-13 0C5.5 10.8 8 7.5 12 2.5z" fill="#4aa3df"/><path d="M9 14.5a3 3 0 002.5 3" stroke="#d9f0ff" stroke-width="1.8" fill="none" stroke-linecap="round"/>'],
+  ['data-act="play"', '', 'Play', '<circle cx="12" cy="12" r="9" fill="#ff8fb1"/><path d="M3.5 9.5c5.5 2 11.5 2 17 0" stroke="#fff" stroke-width="2.4" fill="none"/><path d="M3.5 14.5c5.5-2 11.5-2 17 0" stroke="#ffc83d" stroke-width="2.4" fill="none"/>'],
+  ['data-act="clean"', '', 'Clean', '<circle cx="9" cy="14" r="6" fill="#d9f0ff" stroke="#7fd0ff" stroke-width="1.5"/><circle cx="17" cy="7.5" r="3.5" fill="#d9f0ff" stroke="#7fd0ff" stroke-width="1.5"/><circle cx="18.5" cy="16" r="2.2" fill="#d9f0ff" stroke="#7fd0ff" stroke-width="1.5"/><path d="M6.5 11.5a3 3 0 012-1.5" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/>'],
+  ['data-act="train"', 'trainb', 'Train', '<rect x="2" y="8.5" width="3" height="7" rx="1" fill="#6b5a75"/><rect x="5" y="6.5" width="3" height="11" rx="1" fill="#36194a"/><rect x="16" y="6.5" width="3" height="11" rx="1" fill="#36194a"/><rect x="19" y="8.5" width="3" height="7" rx="1" fill="#6b5a75"/><rect x="8" y="11" width="8" height="2" fill="#9a8aa5"/>'],
+  ['data-act="spar"', 'sparb', 'Spar', '<ellipse cx="12" cy="15.5" rx="5" ry="4.2" fill="#c4561c"/><ellipse cx="5.5" cy="9.5" rx="2.2" ry="2.6" fill="#f08a3c"/><ellipse cx="9.5" cy="5.8" rx="2.2" ry="2.6" fill="#f08a3c"/><ellipse cx="14.5" cy="5.8" rx="2.2" ry="2.6" fill="#f08a3c"/><ellipse cx="18.5" cy="9.5" rx="2.2" ry="2.6" fill="#f08a3c"/>'],
+  ['data-ui="forage"', 'forageb', 'Forage', '<path d="M4 12h16l-2 8H6z" fill="#b07a45"/><path d="M4 12h16" stroke="#7a4f27" stroke-width="1.5"/><path d="M6 15h12M7 18h10" stroke="#8f5e32" stroke-width="1"/><circle cx="9" cy="10" r="2.2" fill="#e5484d"/><circle cx="13" cy="9" r="2.2" fill="#7a3db0"/><path d="M15 11c0-3 2-5 5-6-0 3-2 5-5 6z" fill="#5fae4f"/>'],
+  ['data-fight="queue"', 'rankedb', 'Ranked', '<path d="M4 3l11 11-2 2L2 5z" fill="#dfe6ee" stroke="#8a97a6" stroke-width="1"/><path d="M20 3L9 14l2 2L22 5z" fill="#dfe6ee" stroke="#8a97a6" stroke-width="1"/><path d="M13 16l5 5M11 16l-5 5" stroke="#ffc83d" stroke-width="2.6" stroke-linecap="round"/><path d="M15.5 13.5l3 3M8.5 13.5l-3 3" stroke="#c4561c" stroke-width="2.6" stroke-linecap="round"/>', 'risk'],
+];
 function renderBelow() {
   const p = S.pet, el = $('below'), b = B();
   const mode = !p ? 'hatch' : b ? ['battle', b.id, b.turn, phase(), b.over, FT.locked ? 1 : 0].join() : QUEUE ? 'queue' + Math.floor((QUEUE.since + Date.now() - FT.lastPoll) / 1000) : p.status === 'gone' ? 'gone' + p.searches : p.status !== 'alive' ? 'over' + S.roster.length : REGPICK ? 'reg' + plevel(S) + '-' + (p.energy >= 15) : BREED ? 'breed' + S.coins + (S.offers?.at || '') : FOOD ? 'food' + FOODS.map(f => S.inv[f]).join() : 'alive';
@@ -229,9 +240,9 @@ function renderBelow() {
   if (p.status === 'gone') { el.innerHTML = `<div class="actions"><button class="btn" data-act="search">Search for ${esc(p.name)} (${3 - p.searches} tries left)</button></div>`; return; }
   if (p.status !== 'alive') { const nx = S.roster.find(x => x.status !== 'dead'); el.innerHTML = `<div class="actions"><button class="btn" data-act="again">${nx ? 'Go to ' + esc(nx.name) : 'Hatch a new egg'}</button></div>`; return; }
   const m = [['Hunger', 'hunger', '#ffc83d'], ['Thirst', 'thirst', '#7fd0ff'], ['Mood', 'mood', '#ff8fb1'], ['Energy', 'energy', '#b9a4ff'], ['Health', 'health', '#6dbb5a'], ['Clean', 'clean', '#d9c6ea']];
-  if (fresh) el.innerHTML = `<div class="meters" id="meters">${m.map(([n, k, c]) => `<span>${n}</span><div class="bar"><b id="m-${k}" style="background:${c}"></b></div><span id="v-${k}"></span>`).join('')}</div><div class="actions" id="acts"><button class="btn" data-ui="feed">Feed</button><button class="btn" data-act="water" id="waterb">Water</button><button class="btn" data-act="play">Play</button><button class="btn" data-act="clean">Clean</button><button class="btn" data-act="train" id="trainb">Train</button><button class="btn" data-act="spar" id="sparb">Spar</button><button class="btn" data-ui="forage" id="forageb">Forage</button><button class="btn risk" id="rankedb" data-fight="queue">Ranked fight</button><button class="btn alt" id="wakeb" data-act="wake" hidden></button><button class="btn alt" id="breedb" data-act="breedopen"></button><button class="btn alt" id="studb" data-act="stud" hidden></button><button class="btn" id="honorb" data-act="honor" hidden>Honor as a legend</button></div><p class="stat" id="stat"></p>`;
+  if (fresh) el.innerHTML = `<div class="meters" id="meters">${m.map(([n, k, c]) => `<span>${n}</span><div class="bar"><b id="m-${k}" style="background:${c}"></b></div><span id="v-${k}"></span>`).join('')}</div><div class="icons" id="acts">${ICONS.map(([attr, id, label, svg, cls]) => `<button class="ibtn${cls ? ' ' + cls : ''}" ${attr} ${id ? `id="${id}"` : ''} aria-label="${label}"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>${id === 'waterb' ? '<i id="watern"></i>' : ''}</span><small>${label}</small></button>`).join('')}</div><div class="actions" id="acts2"><button class="btn alt" id="wakeb" data-act="wake" hidden></button><button class="btn alt" id="breedb" data-act="breedopen"></button><button class="btn alt" id="studb" data-act="stud" hidden></button><button class="btn" id="honorb" data-act="honor" hidden>Honor as a legend</button></div><p class="stat" id="stat"></p>`;
   for (const [, k, c] of m) { const v = Math.round(p[k]); $('m-' + k).style.width = v + '%'; $('m-' + k).style.background = v < 20 ? '#e5484d' : c; $('v-' + k).textContent = v; }
-  $('waterb').textContent = `Water (${S.inv.Water || 0})`;
+  $('watern').textContent = S.inv.Water || 0;
   const ko = p.koUntil > now(), koLeft = Math.max(0, (p.koUntil || 0) - now());
   for (const id of ['sparb', 'forageb', 'rankedb', 'trainb']) $(id).disabled = ko || p.rest > 0;
   $('wakeb').hidden = !ko; if (ko) $('wakeb').textContent = `Wake now (${wakeCost(p, now())} coins)`;
@@ -335,6 +346,27 @@ function renderTourney() {
   if (CFG.testTools) body += `<div class="actions"><button class="chip" data-tour="test">Test: run a fast tournament now</button></div>`;
   el.innerHTML = `<h2>Weekend tournament</h2><p class="note"><span class="deathtag">Death matches</span> Real keepers only. Level ${T.lvl}+, ${T.fee} coins. ${sched}</p>${body}`;
 }
+function openCloseup() {
+  const p = S.pet; if (!p || p.status !== 'alive' || FIGHT) return;
+  const ex = expr(p.genes, p.lvl), st = gst(p);
+  const traits = Object.keys(GENES).map(g => ex[g] !== 'none' && ex[g] !== 'plain' ? `${GLABEL[g]}: ${ex[g]}${ex[g + 'Z'] === 0 ? ' (not grown yet)' : ex[g + 'Z'] < 1 ? ` (${Math.round(ex[g + 'Z'] * 100)}% grown)` : ''}` : '').filter(Boolean);
+  const d = document.createElement('div'); d.className = 'closeup'; d.id = 'closeup'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', `${p.name} up close`);
+  d.innerHTML = `<button class="cu-x" data-ui="closeup-x" aria-label="Close">✕</button><div class="cu-pet"><svg viewBox="-10 0 220 205"><g class="bob">${petSvg(p.sp, p.stage, p.branch, st)}</g></svg></div><div class="cu-card"><div class="cu-head"><h2>${esc(p.name)}</h2><button class="btn" data-ui="snap">📸 Save photo</button></div><p class="note">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · Gen ${p.gen || 1} of the ${esc(p.line || p.name)} line${p.wounds ? ` · ${p.wounds} wound${p.wounds > 1 ? 's' : ''}` : ''}${p.champion ? ' · Champion' : ''}</p><p class="note">Record ${p.wins}–${p.losses}. ${traits.length ? traits.join(' · ') : 'No visible traits yet. They grow in as it levels up.'}</p></div>`;
+  document.body.appendChild(d);
+}
+async function snapKino() {
+  const p = S.pet; if (!p) return;
+  const st = gst(p), F = "Fredoka,'Arial Rounded MT Bold',Nunito,Arial,sans-serif";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 400 500"><g transform="translate(0 140)">${backdrop(S.region)}</g><g transform="translate(60 112) scale(1.4)">${petSvg(p.sp, p.stage, p.branch, st)}</g><rect y="400" width="400" height="100" fill="#36194a"/><text x="24" y="440" font-family="${F}" font-weight="700" font-size="26" fill="#fff">${esc(p.name)}</text><text x="24" y="468" font-family="${F}" font-size="14" fill="#e6d6f2">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · ${p.wins}–${p.losses}</text><text x="376" y="476" text-anchor="end" font-family="${F}" font-weight="700" font-size="16" fill="#ffc83d">Kinorix</text></svg>`;
+  const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  try { await img.decode(); } catch { return toast('Could not make the photo.'); }
+  const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; c.getContext('2d').drawImage(img, 0, 0, 1080, 1350);
+  const blob: Blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  const name = `${p.name.replace(/[^\w-]+/g, '_') || 'kino'}-kinorix.png`, file = new File([blob], name, { type: 'image/png' });
+  const nav: any = navigator;
+  if (nav.canShare && nav.canShare({ files: [file] })) { try { await nav.share({ files: [file], title: p.name, text: `Meet ${p.name}, my Kino on Kinorix` }); } catch {} return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Photo saved');
+}
 function setTab(t) {
   TAB = t; localStorage.setItem('kinorix-tab', t);
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.dataset.view === t));
@@ -370,6 +402,8 @@ document.addEventListener('click', async e => {
   if (!t || !S) return;
   const d = t.dataset;
   if (d.tab) return setTab(d.tab);
+  if (d.ui === 'closeup-x') { $('closeup')?.remove(); return; }
+  if (d.ui === 'snap') { snapKino(); return; }
   if (d.fight === 'queue' || d.act === 'spar' || d.ui === 'forage' || d.act === 'switch' || d.switch != null) setTab('home');
   if (d.pick) { pickSp = d.pick; document.querySelectorAll('.pick').forEach(x => x.setAttribute('aria-pressed', x.dataset.pick === pickSp)); return; }
   if (d.ui) {
@@ -406,6 +440,7 @@ document.addEventListener('click', async e => {
   if (['again', 'home', 'forfeit', 'honor', 'tlvl'].includes(a)) { resetUi(); sceneKey = ''; }
   return act(a);
 });
+$('screen').addEventListener('click', () => { if ($('screen').classList.contains('home')) openCloseup(); });
 $('chatform').addEventListener('submit', async e => {
   e.preventDefault();
   const t = $('say').value.trim(); if (!t || !S.pet) return;
