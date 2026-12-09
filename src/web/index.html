@@ -169,6 +169,11 @@ button,input{font:inherit}
 .ibtn i{position:absolute;top:-6px;right:-6px;min-width:17px;height:17px;border-radius:9px;line-height:17px!important;background:#fff;color:#2a1238;font:700 11px/20px Nunito,sans-serif;font-style:normal;padding:0 5px;box-shadow:0 1px 2px rgba(0,0,0,.3)}
 #acts2:empty,#acts2:not(:has(button:not([hidden]))){display:none}
 .screen.home{aspect-ratio:400/330;cursor:zoom-in}
+/* Home: the Kino screen grows into any spare height between the care buttons and the tab bar */
+.view[data-view=home].on{display:flex;flex-direction:column;min-height:calc(100dvh - 142px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+.view[data-view=home] .device{flex:1 0 auto;display:flex;flex-direction:column}
+.view[data-view=home] .screen{flex:1 0 auto}
+.view[data-view=home] .screen.home{aspect-ratio:auto;min-height:calc((min(100vw,560px) - 52px) * .825)}
 .zoomhint{position:absolute;left:10px;bottom:10px;background:rgba(255,255,255,.88);color:#22152b;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;pointer-events:none}
 .closeup{position:fixed;inset:0;z-index:20;background:radial-gradient(circle at 50% 38%,#fff6e6,#cdb8dc 70%,#4b2a63);display:flex;flex-direction:column;overflow-y:auto}
 .closeup .cu-pet{flex:none;width:min(92vw,520px);margin:calc(10px + env(safe-area-inset-top)) auto 0}
