@@ -12,6 +12,14 @@ export const CUTOUTS: Record<string, string> = {};
 for (const k of KINDS) for (const s of [0, 1, 2]) CUTOUTS[k + ':' + s] = `/art/kinos/${k}-${s}.webp`;
 /** Height of the Kino in the 200-wide scene box for each age, so an elder towers over a hatchling. */
 const ART_H = [126, 154, 182];
+/** Kinos rendered by Flow standing in the studio (home screen, close-up, photos). Cropped 800x660, feet near the bottom. */
+export function stagePhoto(sp, stage) { return `/art/stage/${sp}-${Math.min(2, stage)}.webp`; }
+/** Fight stance renders, facing right, Kino centered in a 520x560 crop. The rival is mirrored. */
+export function fightPhoto(sp, stage) { return `/art/fight/${sp}-${Math.min(2, stage)}.webp`; }
+export function stateFilter(st) {
+  const asleep = !st.dead && st.energy <= 0;
+  return st.dead ? 'grayscale(1) brightness(.8)' : asleep ? 'brightness(.7) saturate(.8)' : st.health < 40 ? 'saturate(.7) brightness(.92)' : st.clean < 30 ? 'sepia(.3) saturate(.85)' : st.mood < 30 ? 'saturate(.8)' : '';
+}
 export function photoKino(sp, stage, st) {
   const src = CUTOUTS[sp + ':' + Math.min(2, stage)]; if (!src) return '';
   const h = ART_H[Math.min(2, stage)], x = 100 - h / 2, y = 184 - h, asleep = !st.dead && st.energy <= 0;
@@ -71,7 +79,14 @@ export function eggSvg(e){
   return `<svg viewBox="0 0 60 70" width="48" height="56" aria-hidden="true"><ellipse cx="30" cy="66" rx="18" ry="3" fill="#000" opacity=".15"/><path d="M30 4C46 4 54 32 54 44C54 58 43 66 30 66S6 58 6 44C6 32 14 4 30 4Z" fill="${shell}" stroke="${p>=.33?d:'#36194a'}" stroke-width="2.5"/>${p>=.66&&x.pattern==='spots'?`<g fill="${d}" opacity=".45"><circle cx="22" cy="30" r="4"/><circle cx="38" cy="42" r="5"/><circle cx="24" cy="52" r="3"/></g>`:''}${p>=.66&&x.pattern==='stripes'?`<path d="M12 36q18-8 36 0M10 48q20-8 40 0" stroke="${d}" stroke-width="3" fill="none" opacity=".45"/>`:''}${p>=.66&&x.pattern==='scales'?`<path d="M16 40a5 5 0 0 0 10 0M26 40a5 5 0 0 0 10 0M36 40a5 5 0 0 0 10 0" stroke="${d}" stroke-width="2" fill="none" opacity=".5"/>`:''}${p>=.9?`<path d="M14 30l8 6 6-8 6 9 7-6 6 5" stroke="#36194a" stroke-width="2" fill="none"/>`:''}</svg>`;
 }
 const RCOL={hollow:['#7fbf6a','#4f9a46','#3f7f3a'],coast:['#e9d9a6','#7cc4d8','#e3cf95'],bad:['#e0a070','#b8643a','#9a4f2e'],cliffs:['#eef3fb','#c9d6ec','#b3c3dd']};
-export function backdrop(reg){
+/** Photoreal virtual studio from Flow (4:3, seamless cove). The Kino cutouts were shot on white, so a studio
+ *  matches their light. Night dims it. `reg` is kept for later per-region looks. */
+const STUDIO = '/art/scenes/studio.webp';
+export function backdrop(_reg?) {
+  const h = new Date().getHours(), night = h < 6 || h >= 20;
+  return `<rect y="-140" width="400" height="400" fill="#15181c"/><image href="${STUDIO}" x="-67" y="-140" width="534" height="400" preserveAspectRatio="xMidYMax slice"/>${night ? '<rect y="-140" width="400" height="400" fill="#0b1030" opacity=".5"/>' : ''}`;
+}
+export function drawnBackdrop(reg){
   const h=new Date().getHours(),night=h<6||h>=20,rc=!night&&RCOL[reg];
   const sky=night?['#1d1640','#4a3b7a']:['#8fd3f4','#e4f6fb'],hill1=rc?rc[0]:night?'#3c5a52':'#9fd58a',hill2=rc?rc[1]:night?'#2d4a3a':'#6dbb5a',gr=rc?rc[2]:night?'#25402f':'#5aa84a';
   let tufts='';let s=7;for(let i=0;i<26;i++){s=s*16807%2147483647;const x=(s%400),y=232+(s%24);tufts+=`<path d="M${x} ${y}l3-9 3 9M${x+4} ${y}l4-7" stroke="${night?'#3f6a4a':'#4a9440'}" stroke-width="2" fill="none"/>`}
