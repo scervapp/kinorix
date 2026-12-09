@@ -4,8 +4,8 @@ A small bot that runs the Kinorix community server. It lives in its own folder a
 
 What it does:
 
-- **`/setup`** (admins only) builds the whole server: roles, categories, channels, read-only and staff-only permissions, safety settings, Community mode, AutoMod rules, the rules post with an "I'm 18+ and I agree" unlock button, ping-role buttons and the tournament guide. Run it again any time to add anything missing; it never deletes.
-- **18+ gate:** new members only see the rules and announcements until they press the button, which gives them the Keeper role and welcomes them in #general.
+- **`/setup`** (admins only) builds the whole server: roles, categories, channels, read-only and staff-only permissions, safety settings, Community mode, AutoMod rules, the rules post with an "I'm 13+ and I agree" unlock button, ping-role buttons and the tournament guide. Run it again any time to add anything missing; it never deletes.
+- **13+ gate:** new members only see the rules and announcements until they press the button, which gives them the Keeper role and welcomes them in #general.
 - **Tournament feed:** every minute it reads the live tournament from the game's `game_kv` table (read-only; it writes only its own `discord_bot` row) and posts sign-up reminders (Monday, Friday, Saturday last call), each new entry, the bracket, "your round opens in 15 minutes", every result, fallen Kinos to #hall-of-legends, the title match and the weekly champion. It also creates a Discord Event for each weekend.
 - **Commands for everyone:** `/play`, `/tournament`, `/champion`, `/legends`. For the team: `/announce` (posts to #announcements, optional News ping, auto-published to followers).
 - Only the **Guilds** gateway intent, so no privileged intents need turning on.

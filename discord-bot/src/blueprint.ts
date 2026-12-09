@@ -39,7 +39,7 @@ export interface CatSpec { name: string; who: Who; channels: ChanSpec[] }
 
 export const LAYOUT: CatSpec[] = [
   { name: 'START HERE', who: 'everyone', channels: [
-    { name: CH.rules, topic: 'Read the rules and press the button to unlock the server. 18+ only.', readOnly: true },
+    { name: CH.rules, topic: 'Read the rules and press the button to unlock the server. 13+ only.', readOnly: true },
     { name: CH.announcements, type: 'announcement', topic: 'Official Kinorix news, patch notes and events.', readOnly: true },
   ] },
   { name: 'KINORIX', who: 'keepers', channels: [
@@ -72,15 +72,15 @@ export const RULES = (gameUrl: string) => [
   `**Play now:** ${gameUrl}`,
   '',
   '**Server rules**',
-  '1. **18+ only.** Kinorix and this server are for adults.',
+  '1. **13+ only.** You must be at least 13 to play Kinorix and to use Discord.',
   '2. **Be decent.** No harassment, hate, slurs, threats or personal attacks. Trash talk about fights is fine; going after a person is not.',
   '3. **No cheating talk.** Do not share exploits, bots or account selling. Report bugs in #bug-reports instead and you may be rewarded.',
   '4. **No spam or self-promo.** No unsolicited ads, invite links or DM advertising.',
   '5. **Respect the fallen.** Losing a Kino in the tournament hurts. Gloat in #tournament-chat, not in someone\'s DMs.',
-  '6. **Keep it safe.** Nothing NSFW, no personal info (yours or others\').',
+  '6. **Keep it safe and clean.** Nothing NSFW or graphic. Never share personal info (real name, age, school, address, photos of yourself), and never ask anyone for theirs. Keep conversations in public channels, and report anyone who pushes for DMs.',
   '7. **Follow Discord\'s Terms and Community Guidelines.** The team\'s call is final.',
   '',
-  'Press the button below to confirm you are 18 or older and agree to the rules. That unlocks the rest of the server.',
+  'Press the button below to confirm you are 13 or older and agree to the rules. That unlocks the rest of the server.',
 ].join('\n');
 
 export const ROLES_TITLE = 'Pick your pings';

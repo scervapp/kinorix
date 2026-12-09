@@ -71,7 +71,7 @@ async function ensureAutoMod(g: Guild, modLog: GuildBasedChannel | undefined, ex
   const alert = modLog ? [{ type: AutoModerationActionType.SendAlertMessage, metadata: { channel: modLog.id } }] : [];
   const block = { type: AutoModerationActionType.BlockMessage, metadata: { customMessage: 'Blocked by Kinorix AutoMod. Check #welcome-and-rules.' } };
   const want = [
-    { name: 'Kinorix: slurs and sexual content', triggerType: AutoModerationRuleTriggerType.KeywordPreset, triggerMetadata: { presets: [AutoModerationRuleKeywordPresetType.Slurs, AutoModerationRuleKeywordPresetType.SexualContent] }, actions: [block, ...alert] },
+    { name: 'Kinorix: profanity, slurs and sexual content', triggerType: AutoModerationRuleTriggerType.KeywordPreset, triggerMetadata: { presets: [AutoModerationRuleKeywordPresetType.Profanity, AutoModerationRuleKeywordPresetType.Slurs, AutoModerationRuleKeywordPresetType.SexualContent] }, actions: [block, ...alert] },
     { name: 'Kinorix: spam', triggerType: AutoModerationRuleTriggerType.Spam, actions: [block, ...alert] },
     { name: 'Kinorix: mention spam', triggerType: AutoModerationRuleTriggerType.MentionSpam, triggerMetadata: { mentionTotalLimit: 5, mentionRaidProtectionEnabled: true }, actions: [block, ...alert, { type: AutoModerationActionType.Timeout, metadata: { durationSeconds: 600 } }] },
     { name: 'Kinorix: invite links', triggerType: AutoModerationRuleTriggerType.Keyword, triggerMetadata: { keywordFilter: ['*discord.gg/*', '*discord.com/invite/*', '*discordapp.com/invite/*'] }, actions: [block, ...alert] },
@@ -136,7 +136,7 @@ export async function runSetup(g: Guild, gameUrl: string): Promise<string[]> {
 
   // 6. Standing posts
   const accept = [new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setCustomId(BTN.accept).setLabel("I'm 18+ and I agree").setEmoji('✅').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(BTN.accept).setLabel("I'm 13+ and I agree").setEmoji('✅').setStyle(ButtonStyle.Success),
     new ButtonBuilder().setLabel('Play Kinorix').setStyle(ButtonStyle.Link).setURL(gameUrl),
   )];
   const rulesCh = findText(g, CH.rules), rolesCh = findText(g, CH.roles), tCh = findText(g, CH.tourney);
