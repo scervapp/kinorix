@@ -7,6 +7,7 @@ import { petSvg, eggSvg, backdrop, stagePhoto, stateFilter, fightPhoto, kinoMedi
 import { closeupRibbons, rackSvg, fightRibbons, badgeShelf, newHonors } from './honors';
 import { audio } from './audio';
 import { ic, iconize } from './icons';
+import * as fx from './fx';
 import { STATS, STAT_NAME, STAT_ICON, STAT_DESC, statsOf, budget, total, shown, statMult } from '../game/stats';
 
 const $ = id => document.getElementById(id);
@@ -51,6 +52,7 @@ async function act(k, a = {}) {
   const before = S && S.pet ? snapPet(S.pet) : null;
   try { await api('act', { k, a }); audio.action(k, S); } catch { /* toast shown */ } finally { busy = false; }
   if (before && S.pet && S.pet.id === before.id && GAIN_ACTS.includes(k)) floatGains(before, S.pet);
+  if (before && S.pet && S.pet.id === before.id && GAIN_ACTS.includes(k)) fx.care(k);
   if (!S.ageOk) return showSetup();
   render();
 }
@@ -113,7 +115,7 @@ function watchLevel() {
   const ex = expr(p.genes, p.lvl), grew = Object.entries(UNL).filter(([k, [a]]) => a > was && a <= p.lvl && ex[k] !== 'none' && ex[k] !== 'plain').map(([k]) => `${ex[k]} ${GLABEL[k].toLowerCase()}`);
   const sub = evolved ? `Now a ${speciesName(p)}${grew.length ? `, growing ${grew.join(', ')}` : ''}` : grew.length ? `Growing in: ${grew.join(', ')}` : big ? `${esc(p.name)} is getting bigger and stronger` : nextMilestone(p);
   LVLUP = { until: Date.now() + (big ? 4200 : 3000), html: `<div class="lvlup${big ? ' big' : ''}"><i class="rays"></i><div><small>${evolved ? `${esc(p.name)} evolved!` : big ? `${esc(p.name)} grew!` : 'Level up!'}</small><b>Lv ${p.lvl}</b>${gained > 1 ? `<small>+${gained} levels</small>` : ''}<em>${esc(sub)}</em></div></div>` };
-  showLvlUp();
+  showLvlUp(); fx.levelUp(big);
 }
 function showLvlUp() {
   const scr = $('screen'); if (!scr || !LVLUP || Date.now() > LVLUP.until) { LVLUP = null; return; }
@@ -701,7 +703,7 @@ function setTab(t) {
 function badge(id, n) { const b = $('badge-' + id); if (!b) return; b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); }
 function renderHud() {
   if (!S) return;
-  $('hudCoins').textContent = S.coins; $('hudLvl').textContent = plevel(S);
+  fx.coins(S.coins); fx.studio(S.pet?.sp, !!(S.pet && S.pet.status === 'alive')); $('hudLvl').textContent = plevel(S);
   const mn = TOUR?.mine, open = mn && (mn.st === 'open' || mn.st === 'live');
   $('hudTour').hidden = !open; if (open) $('hudTour').textContent = mn.st === 'live' ? 'Fighting' : mn.ready ? 'Waiting…' : 'Fight now!';
   const q = S.q || { list: [] };

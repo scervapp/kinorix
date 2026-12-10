@@ -231,3 +231,18 @@ details.fread,.fhelp{color:var(--muted)}
 .hub .btn[data-ui=forage]:not(:disabled){background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2)}
 .closeup .cu-head .btn{flex:none;min-height:40px;padding:0 14px;font-size:13px}
 .closeup .cu-head h2{font-size:18px}
+
+/* visual effects (fx.ts) */
+.fx-layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6}
+.fx-coin{position:fixed;z-index:30;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;pointer-events:none;background:radial-gradient(circle at 35% 30%,#FFF1C9,#FFB23F 45%,#C97A12);box-shadow:0 0 10px rgba(255,178,63,.8),inset 0 0 0 1.5px rgba(122,74,0,.5)}
+/* element aura: a soft pool of the Kino's element light on the studio floor, breathing slowly */
+.screen.home::before{content:'';position:absolute;left:50%;bottom:6%;width:85%;height:46%;transform:translateX(-50%);border-radius:50%;pointer-events:none;z-index:1;mix-blend-mode:screen;opacity:.5;animation:aura 4.8s ease-in-out infinite;background:radial-gradient(closest-side,var(--aura,rgba(255,122,31,.45)),transparent)}
+.screen[data-el=moss]{--aura:rgba(79,209,139,.38)}.screen[data-el=pud]{--aura:rgba(86,200,245,.4)}.screen[data-el=air]{--aura:rgba(200,214,240,.32)}
+@keyframes aura{50%{opacity:.8;transform:translateX(-50%) scale(1.06)}}
+/* badges catch the light once when they appear */
+.bdg{position:relative;overflow:hidden}
+.bdg::after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(255,236,190,.35) 50%,transparent 65%);transform:translateX(-120%);animation:shine 1.4s ease-out .3s both}
+@keyframes shine{to{transform:translateX(120%)}}
+@media(prefers-reduced-motion:reduce){.screen.home::before,.bdg::after{animation:none}.fx-layer,.fx-coin{display:none}}
+.fx-clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;mix-blend-mode:screen;pointer-events:none;z-index:5}
+@media(prefers-reduced-motion:reduce){.fx-clip{display:none}}
