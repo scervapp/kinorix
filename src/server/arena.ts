@@ -33,7 +33,7 @@ export function aiView(B: any, now: number) {
     id: B.id, kind: B.kind, turn: B.turn, endsIn: B.over ? 0 : Math.max(0, B.turnAt + TURN_MS - now), startsIn: Math.max(0, B.turnAt - now),
     me: pub(B.me), opp: pub(B.opp), keeper: B.keeper ? { name: B.keeper.name, record: B.keeper.record } : null,
     oppLocked: !B.over && now >= (B.oppLockAt || 0), oppLockIn: B.over ? 0 : Math.max(0, (B.oppLockAt || 0) - now), meLocked: false, last, over: B.over, result: B.result || null, moves: B.over ? [] : moves(B.me),
-    region: B.region, rival: B.rival, maxTurns: B.maxTurns || MAX_TURNS, soft: !!B.soft,
+    region: B.region, rival: B.rival, maxTurns: B.maxTurns || MAX_TURNS, soft: !!B.soft, gain: B.gain || null,
   };
 }
 function roomView(R: Room, uid: string, now: number) {

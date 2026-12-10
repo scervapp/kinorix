@@ -161,15 +161,28 @@ const reply = (o: RunOut, uid: string, extra: any = {}) => ({ state: clientView(
 const ACTIONS = new Set(['move', 'home', 'den', 'denoff', 'ration', 'forfeit', 'setup', 'tz', 'rename', 'hatch', 'again', 'switch', 'daily', 'starter', 'warm', 'hatchEgg', 'claimQ', 'claimC', 'buy', 'breed', 'search', 'feed', 'water', 'play', 'clean', 'train', 'spar', 'wake', 'comeback', 'forage', 'breedopen', 'stud', 'honor', 'tpl', 'tcoin', 'tlvl', 'fast', 'gift', 'unfriend']);
 
 /* ---------- static files ---------- */
-const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.txt': 'text/plain' };
+const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.txt': 'text/plain', '.mp4': 'video/mp4', '.webm': 'video/webm', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.md': 'text/plain; charset=utf-8' };
 function serveStatic(req: http.IncomingMessage, res: http.ServerResponse) {
   const u = decodeURIComponent((req.url || '/').split('?')[0]);
   let f = path.join(WEB_DIR, path.normalize(u).replace(/^(\.\.[/\\])+/, ''));
   if (!f.startsWith(WEB_DIR)) return send(res, 403, 'forbidden');
   if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(WEB_DIR, u.endsWith('.html') ? u : 'index.html');
   if (!fs.existsSync(f)) return send(res, 404, 'Build the web client first: npm run build');
-  const ext = path.extname(f);
-  res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': u.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' });
+  const ext = path.extname(f), st = fs.statSync(f);
+  // Art, clips, sounds and models are swapped by file name only on deploys, so cache them for a day.
+  const cache = u.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : /^\/(art|audio)\//.test(u) && ext !== '.json' ? 'public, max-age=86400' : 'no-cache';
+  const head: Record<string, string | number> = { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': cache, 'accept-ranges': 'bytes', 'last-modified': st.mtime.toUTCString() };
+  // iPhone/iPad Safari only plays video when byte-range requests get a 206 answer.
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim());
+  if (m && (m[1] || m[2])) {
+    let a = m[1] ? +m[1] : Math.max(0, st.size - +m[2]), b = m[1] && m[2] ? Math.min(+m[2], st.size - 1) : st.size - 1;
+    if (a >= st.size || a > b) { res.writeHead(416, { 'content-range': `bytes */${st.size}` }); return void res.end(); }
+    res.writeHead(206, { ...head, 'content-range': `bytes ${a}-${b}/${st.size}`, 'content-length': b - a + 1 });
+    if (req.method === 'HEAD') return void res.end();
+    return void fs.createReadStream(f, { start: a, end: b }).pipe(res);
+  }
+  res.writeHead(200, { ...head, 'content-length': st.size });
+  if (req.method === 'HEAD') return void res.end();
   fs.createReadStream(f).pipe(res);
 }
 
