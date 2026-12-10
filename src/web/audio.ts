@@ -244,6 +244,9 @@ function playTurn(last, me, opp) {
     const actor = who(l), target = actor === 'me' ? 'opp' : 'me';
     let m;
     if ((m = l.match(/ hits (.+) for (\d+)/))) { const tgt = m[1].startsWith(me.name) ? 'me' : 'opp', F = tgt === 'me' ? me : opp; ev.push(() => { SFX.hit(panOf(tgt), +m[2] >= F.max * 0.16, tgt === 'me'); if (tgt === 'me' ? true : Math.random() < 0.5) voice(F.sp, F.stage, 'hurt'); }); }
+    else if ((m = l.match(/ counters for (\d+)/))) { const tgt = target, F = tgt === 'me' ? me : opp; ev.push(() => SFX.hit(panOf(tgt), +m[1] >= F.max * 0.16, tgt === 'me')); }
+    else if (/finisher is ready/.test(l)) { if (actor === 'me') ev.push(() => SFX.levelup()); }
+    else if (/ wins the turn/.test(l)) { if (actor === 'me') ev.push(() => SFX.coin()); }
     else if (/ dodges | out of reach| misses /.test(l)) ev.push(() => SFX.dodge(panOf(/ dodges /.test(l) ? (actor || target) : (actor || 'me'))));
     else if (/ blocks /.test(l)) ev.push(() => SFX.block(panOf(actor || 'me')));
     else if (/feint breaks/.test(l)) ev.push(() => SFX.shatter(panOf(target)));
