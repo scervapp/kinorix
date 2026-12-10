@@ -1,6 +1,7 @@
 // @ts-nocheck
-// Kinorix sound: every effect, Kino voice and music track is synthesized live with the Web Audio API.
-// No sample files, so there is nothing to license and nothing extra to download.
+// Kinorix sound. Recorded/produced files listed in /audio/index.json play when they exist
+// (licensed assets, see src/web/public/audio/LICENSES.md). Anything without a file falls back to the
+// Web Audio synth below, so the game always has sound even before assets ship or if a download fails.
 // main.ts only calls the small `audio` API at the bottom of this file.
 
 type Scene = 'none' | 'home' | 'battle' | 'tourney' | 'grave';
@@ -35,6 +36,7 @@ function init() {
 function unlock() {
   if (!init()) return;
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  loadBank();
   if (!music.timer) music.start();
 }
 for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, unlock, { capture: true, passive: true });
@@ -69,6 +71,36 @@ function noise(t, dur, { type = 'bandpass', f = 1000, f2 = 0, q = 1, vol = 0.3, 
   s.connect(bp); bp.connect(e); e.connect(g); s.start(t, rnd(0, 1.5)); s.stop(t + dur + 0.05);
 }
 const T = (d = 0) => ctx.currentTime + 0.01 + d;
+
+/* ---------------- sample files ---------------- */
+// index.json shape: { sfx: { hit: ['sfx/hit-1.m4a', ...] }, voice: { ember: { chat: [...], happy: [...] } },
+//   music: { home: 'music/home.m4a', ... }, heat: 'music/heat.m4a' }. Paths are relative to /audio/.
+const BANK = { sfx: {}, voice: {}, music: {}, heat: null, loaded: false };
+const BUF = new Map<string, Promise<AudioBuffer | null> | AudioBuffer | null>();
+function loadBuf(path: string) {
+  const hit = BUF.get(path); if (hit !== undefined) return hit;
+  const pr = fetch('/audio/' + path).then(r => (r.ok ? r.arrayBuffer() : null)).then(a => (a ? new Promise<AudioBuffer>((ok, no) => ctx.decodeAudioData(a, ok, no)) : null)).catch(() => null)
+    .then(b => { BUF.set(path, b); return b; });
+  BUF.set(path, pr); return pr;
+}
+// Ready buffer or null (and start loading it so the next play has it).
+function bufNow(path: string): AudioBuffer | null { const b = loadBuf(path); return b instanceof AudioBuffer ? b : null; }
+function loadBank() {
+  if (BANK.loaded) return; BANK.loaded = true;
+  fetch('/audio/index.json').then(r => (r.ok ? r.json() : null)).then(j => {
+    if (!j) return; Object.assign(BANK, { sfx: j.sfx || {}, voice: j.voice || {}, music: j.music || {}, heat: j.heat || null });
+    // Effects and voices are small: warm them all. Music loads when its scene is wanted.
+    for (const list of Object.values(BANK.sfx)) (list as string[]).forEach(loadBuf);
+    for (const kind of Object.values(BANK.voice)) for (const list of Object.values(kind as any)) (list as string[]).forEach(loadBuf);
+  }).catch(() => {});
+}
+/** Plays one decoded variant from a list. Returns false (so the caller synthesizes) when nothing is ready. */
+function sample(list: string[] | undefined, { t = T(), pan = 0, wet = 0, vol = 1, rate = 1, bus = sfxBus } = {}) {
+  if (!list || !list.length) return false;
+  const ready = list.map(bufNow).filter(Boolean) as AudioBuffer[]; if (!ready.length) return false;
+  const s = ctx.createBufferSource(), g = out(bus, pan, wet); s.buffer = pick(ready); s.playbackRate.value = rate * cents(VARY);
+  g.gain.value = vol; s.connect(g); s.start(t); return true;
+}
 function buzz(p) { if (PREFS.on && PREFS.buzz && navigator.vibrate) try { navigator.vibrate(p); } catch { /* ignore */ } }
 
 /* ---------------- effects ---------------- */
@@ -127,11 +159,27 @@ const SFX = {
   ranAway: () => { [76, 72, 69, 64].forEach((m, i) => tone(T(i * 0.28), mtof(m), 0.5, { type: 'triangle', vol: 0.1, wet: 0.4 })); noise(T(0.2), 1.2, { f: 2000, f2: 600, q: 0.5, vol: 0.05 }); },
   legend: () => { SFX.win(); setTimeout(() => bell(T(), 52, 0.35), 900); },
 };
+// Vibration that each synth effect does itself, kept when a recorded file plays instead.
+const HAPTIC = { lock: 12, feed: [10, 80, 10, 80, 10], water: [10, 150, 10], play: [15, 60, 15], clean: [8, 40, 8, 40, 8], train: [30, 250, 30], coin: 15, buy: 15, levelup: [20, 50, 20, 50, 60], evolve: [30, 60, 30, 60, 30, 400, 200], hatch: [10, 200, 10, 200, 30], fightStart: [40, 80, 80], tick: last => last && buzz(10), hit: (p, big, mine) => mine && buzz(big ? [50, 30, 40] : 25), counter: (p, big, mine) => mine && buzz(25), beat: loud => buzz(loud ? [25, 140, 20] : 15), heart: [30, 120, 30], win: [30, 60, 30, 60, 120], lose: [120, 80, 200], ko: [100, 50, 150], legend: [30, 60, 30, 60, 120] };
+// Effects whose first argument is a stereo pan (fight sounds). Big hits use their own file list when there is one.
+const PANNED = new Set(['whoosh', 'hit', 'dodge', 'block', 'shatter', 'heal', 'burn', 'poison', 'zap', 'splash', 'counter']);
+for (const k of Object.keys(SFX)) {
+  if (k === 'sig' || k === 'elder') continue; // keyed by kind, handled below
+  const f = SFX[k];
+  SFX[k] = (...a) => {
+    const pan = PANNED.has(k) ? a[0] || 0 : 0, big = (k === 'hit' || k === 'counter') && a[1];
+    const list = (big && BANK.sfx[k + 'Big']) || (k === 'tick' && a[0] && BANK.sfx.tickLast) || BANK.sfx[k];
+    if (sample(list, { pan, wet: 0.08 })) { const h = HAPTIC[k]; if (typeof h === 'function') h(...a); else if (h) buzz(h); return; }
+    return f(...a);
+  };
+}
+for (const k of ['sig', 'elder']) { const f = SFX[k]; SFX[k] = (sp, pan = 0) => (sample(BANK.sfx[`${k}-${sp}`], { pan, wet: 0.2 }) ? buzz([20, 30, 20]) : f(sp, pan)); }
 for (const k of ['tap', 'hit', 'block', 'dodge', 'whoosh', 'shatter', 'feed', 'water', 'clean', 'coin', 'burn', 'zap', 'splash', 'counter']) {
   const f = SFX[k]; SFX[k] = (...a) => { const prev = VARY; VARY = prev || rnd(-90, 90); try { return f(...a); } finally { VARY = prev; } };
 }
 // Struck bell: inharmonic partials, long decay. Used for the grave and tournament gong.
 function bell(t, m = 45, vol = 0.4) {
+  if (sample(BANK.sfx.bell, { t, vol: vol / 0.4, rate: mtof(m) / mtof(45), wet: 0.5 })) return;
   const f = mtof(m);
   [[1, 1, 6], [2.0, 0.5, 4.5], [2.76, 0.45, 3.5], [5.4, 0.25, 2], [8.93, 0.12, 1.2], [0.5, 0.35, 7]].forEach(([r, v, d]) => tone(t, f * r, d, { vol: vol * v * 0.6, a: 0.003, wet: 0.7, detune: rnd(-4, 4) }));
   noise(t, 0.05, { f: 3000, vol: vol * 0.2 });
@@ -147,6 +195,9 @@ const VOICE = {
 };
 function voice(sp, stage = 0, mood = 'chat') {
   if (!ready()) return;
+  // Recorded voice for this kind and mood: bigger forms play it slower and lower.
+  const vs = BANK.voice[sp], rate = [1.08, 0.9, 0.76][stage] || 1;
+  if (vs && sample(vs[mood] || vs.chat, { bus: voiceBus, rate: rate * rnd(0.96, 1.04), wet: 0.1 })) return;
   const V = VOICE[sp] || VOICE.ember, sc = [1, 0.74, 0.55][stage] || 1, fs = Math.sqrt(sc);
   const n = mood === 'hurt' ? 1 : mood === 'happy' ? 2 + (Math.random() < 0.4 ? 1 : 0) : 1 + Math.floor(rnd(0, 3));
   let t = T();
@@ -227,12 +278,22 @@ function heatDrums(s, t) {
 const music = {
   heat: false, scene: 'none' as Scene, want: 'none' as Scene, timer: 0, next: 0, step: 0, bar: 0, loops: 0, bus: null, wet: null, fading: false,
   start() { if (this.timer) return; this.timer = setInterval(() => this.pump(), 30); },
+  file: null, heatSrc: null, heatGain: null,
+  loop(b, bus, vol = 1) { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; s.loop = true; g.gain.value = vol; s.connect(g); g.connect(bus); s.start(ctx.currentTime + 0.05); return { s, g }; },
+  // Sudden Heat over a produced fight track: a separate drum loop faded in and out.
+  heatLayer() {
+    if (!BANK.heat || (this.scene !== 'battle' && this.scene !== 'tourney')) return;
+    if (this.heat && !this.heatSrc) { const b = bufNow(BANK.heat); if (b) { this.heatSrc = this.loop(b, this.bus, 0.0001); this.heatSrc.g.gain.setTargetAtTime(0.9, ctx.currentTime, 0.4); } }
+    else if (!this.heat && this.heatSrc) { const h = this.heatSrc; this.heatSrc = null; h.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.4); setTimeout(() => { try { h.s.stop(); } catch { /* done */ } }, 2000); }
+  },
   newBus() { const g = ctx.createGain(); g.gain.value = 0.0001; g.connect(musicBus); const w = ctx.createGain(); w.gain.value = 0.6; g.connect(w); w.connect(musicVerb); const wet = ctx.createGain(); wet.gain.value = 0.0001; wet.connect(musicVerb); this.bus = g; this.wet = wet; return [g, wet]; },
   pump() {
     if (!ctx || ctx.state !== 'running') return;
     const target = PREFS.on && PREFS.music > 0 ? this.want : 'none';
     if (target !== this.scene && !this.fading) {
       const old = this.bus, oldW = this.wet; this.fading = true;
+      const f = this.file, h = this.heatSrc; this.file = null; this.heatSrc = null;
+      if (f || h) setTimeout(() => { for (const x of [f, h]) try { x?.s.stop(); } catch { /* done */ } }, 2500);
       if (old) for (const n of [old, oldW]) { n.gain.cancelScheduledValues(ctx.currentTime); n.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.35); setTimeout(() => { try { n.disconnect(); } catch { /* gone */ } }, 2500); }
       setTimeout(() => {
         this.fading = false; this.scene = target; this.step = 0; this.bar = 0; this.loops = 0; this.bus = null;
@@ -241,7 +302,11 @@ const music = {
       }, old ? 900 : 0);
       return;
     }
-    if (this.scene === 'none' || !this.bus) return;
+    if (this.scene === 'none' || !this.bus || this.fading) return;
+    // A produced track for this scene: it loops on its own. The synth only fills in until it has downloaded.
+    if (this.file) { this.heatLayer(); return; }
+    const path = BANK.music[this.scene];
+    if (path) { const b = loadBuf(path); if (b instanceof AudioBuffer) { this.file = this.loop(b, this.bus); return; } if (b) return; } // loading: stay quiet briefly
     const tr = TRACKS[this.scene], spb = 60 / tr.bpm / 4;
     if (this.next < ctx.currentTime - 0.3) this.next = ctx.currentTime + 0.05; // came back from a pause
     while (this.next < ctx.currentTime + 0.15) {
@@ -348,4 +413,4 @@ export const audio = {
   },
 };
 // Test hook: lets a page script or console play any effect by name.
-(window as any).__kinorixAudio = { SFX, voice, bell, music, prefs: PREFS, unlock, state: () => ctx?.state, peak: () => { if (!meter) return 0; const a = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(a); return Math.max(...a.map(Math.abs)); } };
+(window as any).__kinorixAudio = { SFX, BANK, BUF, voice, bell, music, prefs: PREFS, unlock, state: () => ctx?.state, peak: () => { if (!meter) return 0; const a = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(a); return Math.max(...a.map(Math.abs)); } };
