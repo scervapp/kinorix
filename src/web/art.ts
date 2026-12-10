@@ -169,3 +169,27 @@ export function drawnBackdrop(reg){
   let tufts='';let s=7;for(let i=0;i<26;i++){s=s*16807%2147483647;const x=(s%400),y=232+(s%24);tufts+=`<path d="M${x} ${y}l3-9 3 9M${x+4} ${y}l4-7" stroke="${night?'#3f6a4a':'#4a9440'}" stroke-width="2" fill="none"/>`}
   return `<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs><rect y="-140" width="400" height="400" fill="url(#sk)"/>${night?'<circle cx="330" cy="46" r="18" fill="#f4efd0"/><circle cx="338" cy="40" r="16" fill="'+sky[0]+'"/>':'<circle cx="330" cy="50" r="22" fill="#ffe38a"/><circle cx="330" cy="50" r="32" fill="#ffe38a" opacity=".25"/>'}<path d="M0 190C60 150 120 160 180 180S300 150 400 170V260H0Z" fill="${hill1}"/><path d="M0 214C80 196 160 206 240 212S350 196 400 204V260H0Z" fill="${hill2}"/><rect y="226" width="400" height="34" fill="${gr}"/>${tufts}`;
 }
+
+// iPhone/iPad: make sure every Kino clip really plays. Safari can skip autoplay (low power mode,
+// clips added by innerHTML before they load), so nudge each new video to play, retry on the first
+// touch, and if a clip can't load at all, swap in its still so the Kino never disappears.
+if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+  const kick = (v: HTMLVideoElement) => {
+    if ((v as any)._kick) return; (v as any)._kick = 1;
+    v.muted = true; v.defaultMuted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
+    const go = () => { if (v.paused && !(v.ended && !v.loop)) v.play().catch(() => {}); };
+    v.addEventListener('loadeddata', go); v.addEventListener('canplay', go); go();
+    v.addEventListener('error', () => {
+      if (!v.poster || !v.isConnected) return;
+      const img = document.createElement('img'); img.src = v.poster; img.className = v.className; img.alt = v.getAttribute('aria-label') || '';
+      if (v.getAttribute('style')) img.setAttribute('style', v.getAttribute('style')!);
+      v.replaceWith(img);
+    });
+  };
+  const scan = (n: ParentNode) => n.querySelectorAll?.('video').forEach(v => kick(v as HTMLVideoElement));
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n instanceof HTMLVideoElement) kick(n); else if (n instanceof Element) scan(n); }))).observe(document.documentElement, { childList: true, subtree: true });
+  const wake = () => document.querySelectorAll('video').forEach(v => { const x = v as HTMLVideoElement; if (x.paused && !(x.ended && !x.loop)) x.play().catch(() => {}); });
+  ['touchend', 'click'].forEach(e => document.addEventListener(e, wake, { passive: true }));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  if (document.readyState !== 'loading') scan(document); else document.addEventListener('DOMContentLoaded', () => scan(document));
+}
