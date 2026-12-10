@@ -326,7 +326,7 @@ setInterval(() => {
   }
   const bar = $('ftimer');
   if (bar) { const left = Math.max(0, FT.deadline - t); bar.style.width = (left / 15000) * 100 + '%'; bar.style.background = left < 5000 ? '#e5484d' : 'var(--sun)'; const n = $('fsecs'); if (n) n.textContent = Math.ceil(left / 1000) + 's'; if (ph === 'pick' && Date.now() >= FT.start) audio.tick(Math.ceil(left / 1000)); }
-  const ol = $('fopp'); if (ol) ol.textContent = oppLocked() ? 'Rival locked in' : 'Rival is choosing…';
+  const ol = $('fopp'); if (ol) ol.textContent = ol.classList.contains('fopp') ? (oppLocked() ? 'Rival ✔' : 'Rival …') : oppLocked() ? 'Rival locked in' : 'Rival is choosing…';
   renderScreen(); renderBelow();
 }, 250);
 
@@ -341,13 +341,13 @@ function renderScreen() {
   if (!p) { key = 'egg'; html = `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice">${backdrop()}<ellipse cx="200" cy="232" rx="44" ry="8" fill="#000" opacity=".16"/><g class="bob"><path d="M200 120C232 120 246 170 246 196C246 222 226 234 200 234S154 222 154 196C154 170 168 120 200 120Z" fill="#fff6e6" stroke="#36194a" stroke-width="3"/><path d="M166 182l14-10 12 10 12-10 12 10 12-10 14 10" stroke="#ffc83d" stroke-width="6" fill="none" stroke-linejoin="round"/><circle cx="184" cy="208" r="6" fill="#ff8fb1"/><circle cx="216" cy="150" r="5" fill="#6dbb5a"/></g></svg><div class="hud"><span class="tag">Choose an egg below</span></div>`; }
   else if (b) {
     const o = b.opp, ph = phase(), mh = shownHp('me'), oh = shownHp('opp'), done = b.over && ph === 'over';
-    key = ['b', b.id, ph, mh, oh, b.over, b.me.burn, b.opp.burn, b.me.poison, b.opp.poison, b.me.root, b.opp.root, b.me.stagger, b.opp.stagger].join();
+    key = ['b', b.id, ph, mh, oh, b.over, b.me.burn, b.opp.burn, b.me.poison, b.opp.poison, b.me.root, b.opp.root, b.me.stagger, b.opp.stagger, b.me.en, o.en, b.me.focus, o.focus].join();
     const fx = c => [c.burn && 'Burned', c.poison && 'Poison x' + c.poison, c.root && 'Rooted', c.stagger && 'Staggered', c.stun && 'Stunned', c.wounds && c.wounds + ' wound' + (c.wounds > 1 ? 's' : '')].filter(Boolean).join(' · ');
         const meDown = done && b.over === 'lose', opDown = done && b.over === 'win';
     const rf = ph === 'reveal' ? revealFx(b, p) : { me: '', op: '', layer: '' };
     const prevHp = side => (ph === 'reveal' && FT.prev ? FT.prev[side] : null);
     const drain = (side, max, delay) => { const pv = prevHp(side); return pv != null && pv !== (side === 'me' ? mh : oh) ? `;--from:${(pv / max) * 100}%;animation:drain .5s ease-out ${delay}s backwards` : ''; };
-    html = `<div class="duel">${kinoMedia(p, { cls: `duel-me${meDown ? ' down' : ''}${rf.me}`, clip: !meDown && rf.me.includes('lunge') ? 'attack' : 'idle', fallback: fightPhoto(p.sp, p.stage) })}${kinoMedia(o, { cls: `duel-op${opDown ? ' down' : ''}${rf.op}`, clip: !opDown && rf.op.includes('lunge') ? 'attack' : 'idle', fallback: fightPhoto(o.sp, o.stage) })}${rf.layer}</div><div class="hp"><div>${esc(p.name)} · ${EL[p.sp]} · ${mh}/${b.me.max}<i><b style="width:${(mh / b.me.max) * 100}%${drain('me', b.me.max, 1.45)}"></b></i><small>${fx(b.me)}</small></div><div>${b.keeper ? `<span class="keeper">${esc(b.keeper.name)} · ${b.keeper.record.w}–${b.keeper.record.l}</span><br>` : ''}${esc(o.name)} · ${EL[o.sp]} · Lv ${o.lvl}<i><b style="width:${(oh / o.max) * 100}%;background:#e5484d${drain('opp', o.max, 0.75)}"></b></i><small>${fx(o)}</small></div></div>`;
+    html = `<div class="duel">${kinoMedia(p, { cls: `duel-me${meDown ? ' down' : ''}${rf.me}`, clip: !meDown && rf.me.includes('lunge') ? 'attack' : 'idle', fallback: fightPhoto(p.sp, p.stage) })}${kinoMedia(o, { cls: `duel-op${opDown ? ' down' : ''}${rf.op}`, clip: !opDown && rf.op.includes('lunge') ? 'attack' : 'idle', fallback: fightPhoto(o.sp, o.stage) })}${rf.layer}</div><div class="hp"><div>${esc(p.name)} · ${EL[p.sp]} · ${mh}/${b.me.max}<i><b style="width:${(mh / b.me.max) * 100}%${drain('me', b.me.max, 1.45)}"></b></i>${fightGauges(b.me, 'var(--sun)')}<small>${fx(b.me)}</small></div><div>${b.keeper ? `<span class="keeper">${esc(b.keeper.name)} · ${b.keeper.record.w}–${b.keeper.record.l}</span><br>` : ''}${esc(o.name)} · ${EL[o.sp]} · Lv ${o.lvl}<i><b style="width:${(oh / o.max) * 100}%;background:#e5484d${drain('opp', o.max, 0.75)}"></b></i>${fightGauges(o, '#e5484d', true)}<small>${fx(o)}</small></div></div>`;
   } else if (['dead', 'lost', 'legend'].includes(p.status)) {
     key = 'dead' + p.status;
     html = `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice">${backdrop()}${p.status !== 'lost' ? `<ellipse cx="200" cy="232" rx="60" ry="9" fill="#000" opacity=".2"/><path d="M160 232V150C160 118 240 118 240 150V232Z" fill="${p.status === 'legend' ? '#f2c94c' : '#b7aebf'}" stroke="#4a3f52" stroke-width="3"/><path d="M168 228V152C168 128 192 124 200 124" stroke="#fff" stroke-width="4" opacity=".4" fill="none"/><text x="200" y="168" text-anchor="middle" font-family="Fredoka,sans-serif" font-size="20" fill="#36194a">${esc(p.name)}</text><text x="200" y="192" text-anchor="middle" font-family="Nunito,sans-serif" font-size="13" fill="#36194a">Lv ${p.lvl} · ${esc(speciesName(p))}</text><circle cx="170" cy="230" r="6" fill="#ff8fb1"/><circle cx="182" cy="232" r="5" fill="#ffc83d"/>` : `<path d="M150 232l50-40 50 40" stroke="#8a6a4a" stroke-width="6" fill="none"/><text x="200" y="180" text-anchor="middle" font-family="Fredoka,sans-serif" font-size="18" fill="#36194a">${esc(p.name)} is gone</text>`}</svg>`;
@@ -361,7 +361,7 @@ function renderScreen() {
     html = `<div class="stage">${kinoMedia(p, { cls: 'stage-kino', alt: esc(p.name), style: f ? `filter:${f}` : '' })}<img class="stage-bowl" src="/art/props/bowl-${p.hunger > 40 ? 'full' : 'empty'}.webp" alt="">${night ? '<i class="stage-night"></i>' : ''}${asleep ? '<b class="stage-z">z<span>Z</span></b>' : ''}${den ? '<b class="stage-tag">😴 In the den</b>' : p.wounds ? '<b class="stage-tag">🩹 Wounded</b>' : st.clean < 30 ? '<b class="stage-tag">Needs a bath</b>' : ''}</div><span class="zoomhint">Tap to look closer</span><div class="hud"><span class="tag">${esc(p.name)} · ${esc(speciesName(p))}</span><span class="tag">Lv ${p.lvl}</span></div>`;
     if (false) html = `<svg viewBox="0 -70 400 330" preserveAspectRatio="xMidYMax slice">${backdrop(S.region)}<g transform="translate(300 204)"><ellipse cx="22" cy="24" rx="26" ry="5" fill="#000" opacity=".15"/><path d="M0 8h44l-6 16H6Z" fill="#e5484d"/><ellipse cx="22" cy="8" rx="22" ry="5" fill="#c23a3f"/><ellipse cx="22" cy="7" rx="16" ry="3" fill="${p.hunger > 40 ? '#c98a4a' : '#7a3030'}"/></g><g transform="translate(80 -8) scale(1.2)"><g class="bob">${petSvg(p.sp, p.stage, p.branch, st)}</g></g></svg><span class="zoomhint">Tap to look closer</span><div class="hud"><span class="tag">${esc(p.name)} · ${esc(speciesName(p))}</span><span class="tag">Lv ${p.lvl}</span></div>`;
   }
-  el.classList.toggle('home', !!(p && !b && p.status === 'alive'));
+  el.classList.toggle('home', !!(p && !b && p.status === 'alive')); el.classList.toggle('fight', !!b);
   if (key !== sceneKey) { sceneKey = key; el.innerHTML = html + '<div class="bubble" id="bubble"></div>'; upgrade3D(el); if (Date.now() < bubbleT) { $('bubble').classList.add('on'); $('bubble').textContent = bubbleTxt; } showLvlUp(); }
 }
 
@@ -413,29 +413,42 @@ function renderBelow() {
   $('stat').textContent = ['Next: ' + nextMilestone(p).replace(': ', ', '), `Gen ${p.gen || 1} of the ${p.line || p.name} line`, p.wounds ? `${p.wounds} wound${p.wounds > 1 ? 's' : ''}` : '', p.rest > 0 ? `resting ${Math.ceil(p.rest / 60)}h` : '', ko ? `knocked out, wakes in ${Math.floor(Math.ceil(koLeft / 6e4) / 60)}h ${Math.ceil(koLeft / 6e4) % 60}m` : '', p.ancestor ? `spirit of ${p.ancestor}` : ''].filter(Boolean).join(' · ');
 }
 
+/** Energy and finisher charge, shown inside each fighter's health card on the fight screen. */
+function fightGauges(c, col, rival = false) {
+  const en = Math.max(0, Math.min(10, c.en || 0)), fo = c.focus || 0;
+  return `<span class="gauge"><span class="g-en" title="${rival ? 'Rival energy' : 'Energy'}: ${en} of 10. Moves cost energy; +2 every turn.">⚡<i><u style="width:${en * 10}%;background:${col}"></u></i><em>${en}</em></span><span class="g-fo${rival ? ' rival' : ''}" title="${rival ? "Rival's finisher: at 3 it can unleash it." : 'Finisher: win 3 turns to unlock it.'}">🔥${[0, 1, 2].map(i => `<i class="${i < fo ? 'on' : ''}"></i>`).join('')}</span></span>`;
+}
 function fightPanel(b, p) {
   const ph = phase(), R = FT.reveal, o = b.opp;
-  const pips = (n, c) => `<span class="pips">${Array.from({ length: 10 }, (_, i) => `<i style="background:${i < n ? c : 'transparent'}"></i>`).join('')}</span>`;
-  const hist = o.hist?.length ? `Rival's last moves: ${o.hist.map(m => esc(moveLabel(o, m))).join(', ')}` : 'No moves yet.';
-  const head = `${b.kind === 'tourney' ? '<p style="margin:10px 0 0"><span class="deathtag">Death match · weekend tournament</span></p>' : ''}<div class="fhead"><span>Turn ${Math.min(b.turn, b.maxTurns || 12)} of ${b.maxTurns || 12}</span><span class="focus" title="Win a turn (beat the rival's move or hit harder) to charge it. At 3 your finisher unlocks.">Finisher ${[0, 1, 2].map(i => `<i class="${i < (b.me.focus || 0) ? 'on' : ''}"></i>`).join('')}</span><span>Your energy ${pips(b.me.en, 'var(--sun)')}</span><span>Rival energy ${pips(o.en, '#e5484d')}</span><span class="focus rival" title="The rival's finisher. At 3 it can unleash it.">Rival finisher ${[0, 1, 2].map(i => `<i class="${i < (o.focus || 0) ? 'on' : ''}"></i>`).join('')}</span></div><p class="note fread">${fightRead(b)}</p>${b.turn <= 1 ? fightRibbons(b.me, o) : ''}`;
+  const turn = `<b>Turn ${Math.min(b.turn, b.maxTurns || 12)} of ${b.maxTurns || 12}</b>`;
+  const tag = b.kind === 'tourney' ? '<span class="deathtag">Death match</span> ' : '';
+  // One bold clue per turn instead of paragraphs: the most useful thing to look at right now.
+  const read = `<p class="ftip">${fightTip(b)}</p>${b.turn <= 1 ? fightRibbons(b.me, o) : ''}`;
   const rv = R && (ph === 'reveal' || ph === 'over') ? `<div class="reveal">${R.log.slice(0, 4).map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
   if (ph === 'over') return `${rv}<div class="confirm"><h3>${b.over === 'win' ? `${esc(p.name)} wins!` : b.over === 'dead' ? `${esc(b.me.name)} has fallen` : b.soft ? `${esc(b.me.name)} is worn out` : `${esc(b.me.name)} is knocked out`}</h3><p>${esc(b.result || '')}</p><div class="actions"><button class="btn" data-act="home">Back to the meadow</button></div></div>`;
-  if (ph === 'reveal') return head + rv;
-  if (ph === 'wait') return `${head}<div class="confirm"><h3>Locked in${FT.locked && FT.locked.m !== '?' ? ': ' + esc(moveLabel(b.me, FT.locked.m)) : ''}</h3><p id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</p></div>`;
+  if (ph === 'reveal') return `<p class="note fline">${tag}${turn}</p>${rv}`;
+  if (ph === 'wait') return `<p class="note fline">${tag}${turn}</p><div class="confirm"><h3>Locked in${FT.locked && FT.locked.m !== '?' ? ': ' + esc(moveLabel(b.me, FT.locked.m)) : ''}</h3><p id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</p></div>`;
   const started = Date.now() >= FT.start;
-  return `${head}<div class="ftimer"><b id="ftimer"></b></div><p class="note fline"><span id="fsecs"></span> · <span id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</span> · ${hist}</p><div class="moves">${b.moves.filter(x => x.m !== 'finish' || !x.why).map(x => `<button class="move${x.m === 'finish' ? ' finish' : ''}${!x.why && MOVE_BEATS[x.m]?.includes(o.hist?.[o.hist.length - 1]) ? ' good' : ''}" data-move="${x.m}" ${x.why || !started ? 'disabled' : ''} title="${esc(MOVE_TIP[x.m] || '')}"><b>${MOVE_ICON[x.m] || ''} ${esc(x.name)}</b><small>${x.cost ? x.cost + ' energy' : 'free'}${x.why ? ' · ' + esc(x.why) : ''}</small><small class="tip">${esc(MOVE_TIP[x.m] || (x.m === 'elder' ? ELD[p.sp][1] : x.m === 'finish' ? 'Unstoppable: can\'t be dodged, pierces guard.' : POW[powKey(p)]?.[1] || ''))}</small></button>`).join('')}</div><p class="note fline">⚡ beats 💨 · 🛡️ blocks ⚡ · 🌀 breaks 🛡️ · 💨 beats 💥 and 🌀 · 💥 beats ⚡ and 🌀. Glowing moves beat the rival's last move. Win 3 turns to unlock a 🔥 finisher.</p><div class="actions"><button class="btn alt" data-fight="forfeit">Give up</button></div>`;
+  return `<div class="fturn">${tag}${turn}<div class="ftimer"><b id="ftimer"></b></div><span id="fsecs"></span><span id="fopp" class="fopp">${oppLocked() ? 'Rival ✔' : 'Rival …'}</span></div>${read}<div class="moves">${b.moves.filter(x => x.m !== 'finish' || !x.why).map(x => { const tip = MOVE_TIP[x.m] || (x.m === 'elder' ? ELD[p.sp][1] : x.m === 'finish' ? 'Unstoppable: can\'t be dodged, pierces guard.' : POW[powKey(p)]?.[1] || ''), wait = x.why && /Ready in (\d+)/.exec(x.why)?.[1]; return `<button class="move${x.m === 'finish' ? ' finish' : ''}${!x.why && MOVE_BEATS[x.m]?.includes(o.hist?.[o.hist.length - 1]) ? ' good' : ''}" data-move="${x.m}" ${x.why || !started ? 'disabled' : ''} title="${esc(`${x.name}: ${tip}${x.cost ? ` (${x.cost} energy)` : ''}${x.why ? ' · ' + x.why : ''}`)}" aria-label="${esc(`${x.name}, ${x.cost ? x.cost + ' energy' : 'free'}${x.why ? ', ' + x.why : ''}`)}"><span class="mi" aria-hidden="true">${MOVE_ICON[x.m] || '✨'}</span><span class="mn">${esc(x.name)}</span>${x.cost ? `<i class="mc">${x.cost}</i>` : ''}${wait ? `<i class="mw">${wait}</i>` : ''}</button>`; }).join('')}</div><div class="frow"><details class="fhelp"><summary>How moves work</summary><p>⚡ beats 💨 · 🛡️ blocks ⚡ · 🌀 breaks 🛡️ · 💨 beats 💥 and 🌀 · 💥 beats ⚡ and 🌀. Glowing moves beat the rival's last move. Win 3 turns to unlock a 🔥 finisher.</p></details><button class="giveup" data-fight="forfeit">Give up</button></div>`;
 }
-/** What a keeper can read before picking: their own Kino's bond, and the rival's temperament and habits so far. */
-function fightRead(b) {
-  const me = b.me, o = b.opp, bond = Math.round(Math.max(0, Math.min(100, (me.trust ?? 50) - 5 * (me.resent || 0))));
-  const obey = Math.round(Math.max(0.4, Math.min(0.98, 0.65 + 0.33 * Math.pow(bond / 100, 0.8) - 0.03 * (me.wounds || 0) - ((me.hunger ?? 80) < 20 ? 0.05 : 0))) * 100);
-  const mine = `♥ Bond ${bond}: obeys about ${obey}% of the time${me.resent >= 2 ? ', may sulk (resentful)' : bond >= 75 ? ', started 1 charge into its finisher' : ''}`;
-  const temper = (o.bold ?? 50) > 62 ? 'Hot-headed: if it disobeys it swings a heavy blow' : (o.bold ?? 50) < 38 ? 'Timid: if it disobeys it guards' : '';
-  const h = o.hist || [], n = h.length, att = h.filter(m => ATTACKS.includes(m)).length, def = h.filter(m => m === 'guard' || m === 'dodge').length;
-  const habit = n < 3 ? '' : att / n >= 0.6 ? `Plays aggressive (${att} of ${n} attacks)` : def / n >= 0.6 ? `Plays defensive (${def} of ${n} guards/dodges)` : h.filter(m => m === 'feint').length >= 2 ? 'Likes to feint' : 'Mixes it up';
-  const next = (me.turns || 0) + 1, heat = next >= 6 ? `🔥 Sudden heat: hits x${(1 + 0.2 * (next - 5)).toFixed(1)}` : next === 5 ? 'Sudden heat starts next turn' : '';
-  const ctx = [heat, me.grudge > 1 && `${me.name} holds a grudge: hits 15% harder`, o.grudge > 1 && `${o.name} holds a grudge`, me.home && `${me.name} is on home ground: +15%`, o.home && `${o.name} is on home ground`, o.rattled && `${o.name} looks rattled after that counter (less likely to obey)`, me.rattled && `${me.name} is rattled (less likely to obey)`, (me.hunger ?? 80) < 20 && `${me.name} is hungry and distracted`];
-  return [mine, temper, habit, ...ctx].filter(Boolean).map(esc).join(' · ');
+/** One short clue for this turn, the most useful first, so the keeper always knows what to look at. */
+function fightTip(b) {
+  const me = b.me, o = b.opp, last = o.hist?.[o.hist.length - 1];
+  const bond = Math.round(Math.max(0, Math.min(100, (me.trust ?? 50) - 5 * (me.resent || 0))));
+  const obey = Math.round(Math.max(0.4, Math.min(0.98, 0.65 + 0.33 * Math.pow(bond / 100, 0.8) - 0.03 * (me.wounds || 0) - ((me.hunger ?? 80) < 20 ? 0.05 : 0) - (me.rattled ? 0.1 : 0))) * 100);
+  const next = (me.turns || 0) + 1;
+  const tips = [
+    next === 1 && '⚡ is energy: moves cost it, +2 a turn. 🔥 is the finisher: win 3 turns to unlock it.',
+    (o.focus || 0) >= 3 && '⚠️ Rival\'s finisher is ready. 🛡️ Guard softens it.',
+    (me.focus || 0) >= 3 && '🔥 Your finisher is ready. It can\'t be dodged!',
+    o.en < 1 && '😮‍💨 Rival is out of energy: only Quick or Guard. 🌀 Feint breaks Guard.',
+    o.en < 3 && 'Rival is low on energy: no 💥 Heavy blow this turn.',
+    o.rattled && `${o.name} is rattled and may not listen this turn.`,
+    obey < 80 && next === 2 && `♥ ${me.name} obeys about ${obey}% of the time. Care builds trust.`,
+    next >= 6 && `🔥 Sudden heat: every hit lands x${(1 + 0.2 * (next - 5)).toFixed(1)}.`,
+    last && `Rival used ${moveLabel(o, last)} last. A glowing move beats it.`,
+  ].filter(Boolean);
+  return esc(tips[0] || 'Pick a move before the timer runs out.');
 }
 const MOVE_ICON = { quick: '⚡', heavy: '💥', feint: '🌀', guard: '🛡️', dodge: '💨', sig: '✨', elder: '👑', finish: '🔥' };
 const MOVE_BEATS = { quick: ['dodge'], heavy: ['quick', 'feint'], feint: ['guard'], guard: ['quick'], dodge: ['heavy', 'feint'] };
