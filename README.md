@@ -42,7 +42,7 @@ New for multiplayer:
 - **Weekend tournament (src/server/tournament.ts):** sign-ups Monday to Saturday noon US Eastern (level 20+,
   150 coins, type the Kino's name to confirm). Single-elimination live death matches Saturday and Sunday evenings,
   30 minute windows (a no-show loses by walkover, nobody dies), then the champion's title match Sunday 8 PM ET.
-  Losing kills the Kino unless a guardian charm saves it or the keeper was disconnected for half the fight. Winners
+  Losing kills the Kino unless a guardian charm saves it, the keeper was disconnected for half the fight, or it was 8+ levels below the winner (underdog protection). First-round pairs are seeded by level. Winners
   of a death match get a trophy and a bloodline egg; losers get a comeback boost. Prize pool 50/20/10/10. Needs
   `supabase/migrations/0003_game_kv.sql`. Test tools add "run a fast tournament now".
 - **Cross-player breeding:** turn on "Open to other keepers" for a level 20+ pet. Others pay 100 coins to breed with

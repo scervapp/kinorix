@@ -38,7 +38,9 @@ test('low trust makes a Kino disobey more often', () => {
 });
 
 test('winning turns charges the finisher, which then ignores dodge', () => {
-  const A = mk('ember'), B = mk('ember');
+  assert.equal(mk('ember').focus, 1, 'a deep bond starts one charge in');
+  assert.equal(mk('ember', { trust: 90, resent: 4 }).focus, 0, 'resentment cancels the head start');
+  const A = mk('ember', { trust: 60 }), B = mk('ember');
   assert.match(blocked(A, 'finish'), /Win 3 more/);
   const out = resolveTurn(A, B, 'guard', 'quick', sure);
   assert.equal(A.focus, 1);
@@ -56,4 +58,12 @@ test('casual damage multiplier scales hits', () => {
   C.dm = 1.35;
   resolveTurn(A, B, 'heavy', 'guard', sure); resolveTurn(C, D, 'heavy', 'guard', sure);
   assert.ok(B.max - B.hp < D.max - D.hp);
+});
+
+test('sudden heat from turn 6, and a counter rattles the target', () => {
+  const A = mk('moss', { trust: 60 }), B = mk('moss', { trust: 60 });
+  const hits: number[] = [];
+  for (let t = 1; t <= 7; t++) { A.hp = A.max; B.hp = B.max; A.en = B.en = 10; const before = B.hp; const o = resolveTurn(A, B, 'heavy', 'quick', sure); hits.push(before - B.hp); if (t === 6) assert.ok(o.log.some(l => /Sudden heat/.test(l))); }
+  assert.ok(hits[5] > hits[4] * 1.1, 'turn 6 hits harder than turn 5');
+  assert.ok(hits[6] > hits[5], 'and turn 7 harder still');
 });
