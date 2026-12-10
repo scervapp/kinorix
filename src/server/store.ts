@@ -23,6 +23,8 @@ export interface Store {
   publishPets(uid: string, rows: PubPet[]): Promise<void>;
   defenders(uid: string, lvl: number, limit: number): Promise<PubPet[]>;
   studs(uid: string, limit: number): Promise<PubPet[]>;
+  /** Published Kinos of these keepers (friends list). */
+  petsByOwners(uids: string[]): Promise<PubPet[]>;
   /** Every published Kino (alive or not), newest first, for leaderboards. */
   allPublic(limit: number): Promise<PubPet[]>;
   logEvents(rows: { user_id: string; pet_id: string | null; type: string; data: any }[]): Promise<void>;
@@ -88,6 +90,11 @@ export class SupabaseStore implements Store {
     const r = await this.db.from('public_pets').select('*').eq('alive', true).eq('stud', true).neq('owner_id', uid).order('updated_at', { ascending: false }).limit(limit);
     return this.ok(r, 'studs') as PubPet[];
   }
+  async petsByOwners(uids: string[]) {
+    if (!uids.length) return [];
+    const r = await this.db.from('public_pets').select('*').in('owner_id', uids).limit(400);
+    return this.ok(r, 'petsByOwners') as PubPet[];
+  }
   async allPublic(limit: number) {
     const r = await this.db.from('public_pets').select('*').order('updated_at', { ascending: false }).limit(limit);
     return this.ok(r, 'allPublic') as PubPet[];
@@ -145,6 +152,7 @@ export class MemoryStore implements Store {
   async pantryAdd(week: number, n: number) { this.d.pantry[week] = (this.d.pantry[week] || 0) + n; this.flush(); }
   async publishPets(_uid: string, rows: PubPet[]) { for (const r of rows) this.d.pets[r.pet_id] = { ...r, updated_at: new Date().toISOString() }; this.flush(); }
   async defenders(uid: string, lvl: number, limit: number) { return Object.values(this.d.pets).filter(p => p.alive && p.owner_id !== uid && p.lvl >= lvl - 3 && p.lvl <= lvl + 3).slice(0, limit); }
+  async petsByOwners(uids: string[]) { const set = new Set(uids); return Object.values(this.d.pets).filter(p => set.has(p.owner_id)); }
   async studs(uid: string, limit: number) { return Object.values(this.d.pets).filter(p => p.alive && p.stud && p.owner_id !== uid).slice(0, limit); }
   async allPublic(limit: number) { return Object.values(this.d.pets).slice(0, limit); }
   async logEvents(rows: any[]) { this.d.events.push(...rows.map(r => ({ ...r, created_at: new Date().toISOString() }))); this.flush(); }

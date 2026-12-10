@@ -43,6 +43,7 @@ async function api(path, body, retried = false) {
   if ('fight' in d) setFight(d.fight);
   if ('queue' in d) QUEUE = d.queue || null;
   if (d.tourney) { TOUR = d.tourney; TLAST = Date.now(); }
+  if (d.friends) gotFriends(d.friends);
   if (d.error) toast(d.error);
   if (d.msg) say(d.msg, d.msgMs);
   return d;
@@ -267,6 +268,9 @@ async function start() {
   $('aiNote').textContent = CFG.ai ? `Replies come from Claude, using your Kino's personality, mood and memories. ${FREE_CHAT_PER_DAY} free messages a day.` : 'Kino AI is not switched on for this server yet, so your Kino uses simple lines.';
   sceneKey = ''; $('below').dataset.mode = ''; setTab(TAB); render();
   api('tourney').then(renderTourney).catch(() => {});
+  loadFriends(true);
+  const inv = localStorage.getItem('kinorix-friend');
+  if (inv) { localStorage.removeItem('kinorix-friend'); setTab('more'); api('friends', { k: 'add', code: inv }).then(() => { renderFriends(); render(); }).catch(() => {}); }
   loadPay();
   if (!window.__loop) {
     window.__loop = 1;
@@ -279,6 +283,7 @@ async function start() {
       watchLevel(); renderScreen(); renderBelow(); renderHud(); audio.watch(S, FIGHT, QUEUE); if (++n % 5 === 0) renderSide();
       if (n % 60 === 0 && !busy) api('state').then(render).catch(() => {});
       if (Date.now() > bubbleT) $('bubble')?.classList.remove('on');
+      if (!document.hidden && n % (FRPING?.out && !FRPING.out.declined ? 2 : 5) === 0) pingFriends();
       if (n % 15 === 0) askForNeeds();
     }, 1000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) api('state').then(render).catch(() => {}); });
@@ -508,7 +513,7 @@ function fightGauges(c, col, rival = false) {
 function fightPanel(b, p) {
   const ph = phase(), R = FT.reveal, o = b.opp;
   const turn = `<b>Turn ${Math.min(b.turn, b.maxTurns || 12)} of ${b.maxTurns || 12}</b>`;
-  const tag = b.kind === 'tourney' ? '<span class="deathtag">Death match</span> ' : '';
+  const tag = b.kind === 'tourney' ? '<span class="deathtag">Death match</span> ' : b.kind === 'friend' ? '<span class="friendtag">Friendly</span> ' : '';
   // One bold clue per turn instead of paragraphs: the most useful thing to look at right now.
   const big = b.kind === 'ranked' || b.kind === 'tourney';
   const read = `<p class="ftip">${fightTip(b)}</p>${b.turn <= 1 ? (big ? taleOfTape(b) : '') + fightRibbons(b.me, o) : ''}`;
@@ -793,7 +798,7 @@ function renderHud() {
   const mn = TOUR?.mine, open = mn && (mn.st === 'open' || mn.st === 'live');
   $('hudTour').hidden = !open; if (open) $('hudTour').textContent = mn.st === 'live' ? 'Fighting' : mn.ready ? 'Waiting…' : 'Fight now!';
   const q = S.q || { list: [] };
-  badge('more', q.list.filter(x => x.n >= x.goal && !x.claimed).length);
+  badge('more', q.list.filter(x => x.n >= x.goal && !x.claimed).length + (FRPING?.invite ? 1 : 0));
   badge('kinos', S.eggs.filter(e => e.hatchIn <= 0).length + (S.comeback > 0 ? 1 : 0));
   badge('fight', open && !mn.ready ? 1 : 0);
   const fh = $('fightHub'), p = S.pet;
@@ -802,20 +807,105 @@ function renderHud() {
     const key = [dis, p.energy >= 20, p.energy >= 15, p.name, !!FIGHT].join();
     if (fh.dataset.k !== key) {
       fh.dataset.k = key;
-      fh.innerHTML = `<h2>Fight</h2><p class="note">${ko ? `${esc(p.name)} is knocked out. Wake it from Home.` : `Each fight costs ${esc(p.name)} 20 energy. ${heartLine(p)}: a lost spar or wild fight costs a heart, and only a loss with no hearts left knocks it out. Ranked losses knock out. Only the weekend tournament can kill.`}</p><div class="hub"><button class="btn risk" data-fight="queue" ${dis || p.energy < 20 || FIGHT ? 'disabled' : ''}>Ranked<small>XP to 50</small></button><button class="btn" data-act="spar" ${dis || p.energy < 20 || FIGHT ? 'disabled' : ''}>Spar<small>XP to 15</small></button><button class="btn" data-ui="forage" ${dis || p.energy < 15 || FIGHT ? 'disabled' : ''}>Forage<small>find food</small></button></div>`;
+      fh.innerHTML = `<h2>Fight</h2><p class="note">${ko ? `${esc(p.name)} is knocked out. Wake it from Home.` : `Each fight costs ${esc(p.name)} 20 energy. ${heartLine(p)}: a lost spar or wild fight costs a heart, and only a loss with no hearts left knocks it out. Ranked losses knock out. Only the weekend tournament can kill.`}</p><div class="hub"><button class="btn risk" data-fight="queue" ${dis || p.energy < 20 || FIGHT ? 'disabled' : ''}>Ranked<small>XP to 50</small></button><button class="btn" data-act="spar" ${dis || p.energy < 20 || FIGHT ? 'disabled' : ''}>Spar<small>XP to 15</small></button><button class="btn" data-ui="forage" ${dis || p.energy < 15 || FIGHT ? 'disabled' : ''}>Forage<small>find food</small></button></div><button class="btn alt fr-hub" data-fr="goto">${ic('addfriend')} Spar a friend<small>&nbsp;· nobody gets hurt</small></button>`;
     }
   }
 }
 function renderHonors() { const el = $('honors'); if (!el) return; const h = badgeShelf(S); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } if (!S.pet || HATCH || (S.first && !S.first.done)) return; newHonors(S).slice(0, 4).forEach((t, i) => setTimeout(() => toast(t), i * 1800)); }
-function render() { if (!S) return; watchLevel(); renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); renderHonors(); audio.watch(S, FIGHT, QUEUE); }
+function render() { if (!S) return; watchLevel(); renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); renderHonors(); renderInvite(); audio.watch(S, FIGHT, QUEUE); }
 const resetUi = () => { FOOD = TRAIN = REGPICK = BREED = false; };
+
+/* ---------------- friends ---------------- */
+// Friend codes and invite links only (no search, no chat). Friends can visit each other's Kinos,
+// send one free gift a day, and challenge each other to friendly spars that never hurt a Kino.
+let FR = null, FRPING = null, FROPEN = '', FRDEL = '', FRBUSY = false, FRLAST = 0;
+function gotFriends(f) {
+  const wasLive = FRPING?.live;
+  if ('code' in f) FR = f;
+  FRPING = { invite: f.invite, out: f.out, live: f.live };
+  if (FR) { FR.invite = f.invite; FR.out = f.out; }
+  if (f.live && !wasLive && !FIGHT) fightPoll(); // a friend accepted: jump into the fight
+}
+function loadFriends(force = false) {
+  if (!force && Date.now() - FRLAST < 20000) return;
+  FRLAST = Date.now();
+  api('friends').then(() => renderFriends()).catch(() => {});
+}
+function pingFriends() {
+  if (TAB === 'more' && Date.now() - FRLAST > 20000) return loadFriends();
+  api('friends/ping').then(() => { renderInvite(); renderHud(); if (TAB === 'more') renderFriends(); }).catch(() => {});
+}
+const ago = t => { const m = (Date.now() - t) / 6e4; return m < 60 ? Math.max(1, Math.round(m)) + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago'; };
+function friendKino(k) {
+  return `<li class="fr-kino"><img src="${kinoStill(k)}" alt="" loading="lazy"><span><b>${esc(k.name)}</b><small>${esc(speciesName(k))} · Lv ${k.lvl}</small><small>${k.wins || 0}–${k.losses || 0}${k.gen > 1 ? ` · gen ${k.gen}` : ''}</small></span></li>`;
+}
+function renderFriends() {
+  const el = $('friends'); if (!el || !S) return;
+  if (document.activeElement && document.activeElement.id === 'frcode') return;
+  if (!FR) { el.innerHTML = '<h2>Friends</h2><p class="note">Loading…</p>'; return; }
+  const p = S.pet, can = p && p.status === 'alive' && !(p.koUntil > now()) && p.energy >= 20 && !FIGHT;
+  const out = FR.out;
+  const list = FR.friends.map(f => {
+    const top = f.kinos[0], open = FROPEN === f.id;
+    const status = f.online ? '<i class="fr-dot on"></i>Playing now' : f.seen ? `<i class="fr-dot"></i>Seen ${ago(f.seen)}` : '<i class="fr-dot"></i>New friend';
+    const waiting = out && out.to === f.id && !out.declined;
+    return `<li class="fr${open ? ' open' : ''}"><button class="fr-who" data-fr="view" data-id="${f.id}" aria-expanded="${open}">${top ? `<img src="${kinoStill(top)}" alt="">` : `<span class="fr-ph">${ic('kinos')}</span>`}<span><b>${esc(f.name)}</b><small>${status}</small><small>${top ? `${esc(top.name)} · Lv ${top.lvl}` : 'No Kino yet'}</small></span></button>
+      <span class="fr-acts"><button class="btn" data-fr="spar" data-id="${f.id}" ${can && !waiting && top ? '' : 'disabled'}>${ic('spar')}${waiting ? 'Waiting' : 'Spar'}</button><button class="btn alt" data-fr="gift" data-id="${f.id}" ${f.gifted ? 'disabled' : ''}>${ic('gift')}${f.gifted ? 'Sent' : 'Gift'}</button></span>
+      ${open ? `<div class="fr-den"><p class="note">${esc(f.name)}'s Kinos</p>${f.kinos.length ? `<ul class="fr-kinos">${f.kinos.map(friendKino).join('')}</ul>` : '<p class="note">No living Kinos right now.</p>'}<button class="linkbtn" data-fr="unfriend" data-id="${f.id}">${FRDEL === f.id ? 'Tap again to remove this friend' : 'Remove friend'}</button></div>` : ''}</li>`;
+  }).join('');
+  const status = out ? (out.declined ? `<div class="tbox fr-wait">${esc(out.name)} can't spar right now. Try again later.</div>` : `<div class="tbox fr-wait">Waiting for ${esc(out.name)} to accept your friendly spar… <button class="linkbtn" data-fr="cancel">Cancel</button></div>`) : '';
+  el.innerHTML = `<h2>Friends</h2>
+    <div class="fr-code"><span><small>Your friend code</small><b>${esc(FR.code)}</b></span><button class="btn" data-fr="share">${ic('share')} Invite</button><button class="btn alt" data-fr="copy">Copy</button></div>
+    <form class="row fr-add" id="fradd"><input id="frcode" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Friend's code" aria-label="Friend's code"><button class="btn alt" ${FRBUSY ? 'disabled' : ''}>${ic('addfriend')} Add</button></form>
+    ${status}
+    ${FR.friends.length ? `<ul class="fr-list">${list}</ul>` : '<p class="note">No friends yet. Send your invite link to someone you know, or type their code above.</p>'}
+    <p class="note">Friendly spars cost 10 energy and never knock out or hurt a Kino. Each friend can get one free gift from you a day. There's no chat, so only share your code with people you know. <button class="linkbtn" data-fr="newcode">Get a new code</button></p>`;
+  $('fradd').onsubmit = async e => {
+    e.preventDefault(); const code = $('frcode').value.trim(); if (!code || FRBUSY) return;
+    FRBUSY = true; document.activeElement?.blur?.();
+    try { const d = await api('friends', { k: 'add', code }); if (!d.error) $('frcode').value = ''; } catch { /* toast shown */ } finally { FRBUSY = false; }
+    renderFriends(); render();
+  };
+}
+function renderInvite() {
+  let el = $('finvite');
+  const inv = FRPING?.invite;
+  if (!inv) { el?.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'finvite'; el.className = 'finvite'; el.setAttribute('role', 'alertdialog'); document.body.appendChild(el); }
+  const key = inv.from + inv.name;
+  if (el.dataset.k === key) return;
+  el.dataset.k = key;
+  el.innerHTML = `${ic('spar')}<span><b>${esc(inv.name)}</b> wants a friendly spar</span><span class="btns"><button class="btn" data-fr="accept">Fight</button><button class="btn alt" data-fr="decline">Not now</button></span>`;
+}
+async function friendClick(k, id) {
+  if (k === 'goto') { setTab('more'); loadFriends(true); $('friends')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (k === 'view') { FROPEN = FROPEN === id ? '' : id; FRDEL = ''; return renderFriends(); }
+  if (k === 'copy' || k === 'share') {
+    const url = `${location.origin}/?friend=${encodeURIComponent(FR.code.replace('-', ''))}`;
+    const text = `Be my friend on Kinorix! My friend code is ${FR.code}.`;
+    if (k === 'share' && navigator.share) { navigator.share({ title: 'Kinorix', text, url }).catch(() => {}); return; }
+    try { await navigator.clipboard.writeText(k === 'copy' ? FR.code : `${text} ${url}`); toast(k === 'copy' ? 'Code copied' : 'Invite link copied'); } catch { toast(`Your code is ${FR.code}`); }
+    return;
+  }
+  if (k === 'gift') { await act('gift', { id }); return loadFriends(true); }
+  if (k === 'unfriend') {
+    if (FRDEL !== id) { FRDEL = id; return renderFriends(); }
+    FRDEL = ''; FROPEN = ''; await act('unfriend', { id }); return loadFriends(true);
+  }
+  const body = { k: k === 'spar' ? 'challenge' : k, id };
+  if (k === 'accept' || k === 'decline') { $('finvite')?.remove(); FRPING = { ...FRPING, invite: null }; }
+  try { await api('friends', body); } catch { /* toast shown */ }
+  if (k === 'accept') sceneKey = '';
+  renderFriends(); render();
+}
 
 /* ---------------- input ---------------- */
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-tab],[data-act],[data-ui],[data-move],[data-fight],[data-tour],[data-pick],[data-breed],[data-hatchegg],[data-switch],[data-food],[data-drill],[data-buy],[data-pack],[data-claimq],[data-claimc],[data-warm],[data-region],[data-board],[data-band]');
+  const t = e.target.closest('[data-tab],[data-act],[data-ui],[data-move],[data-fight],[data-tour],[data-pick],[data-breed],[data-hatchegg],[data-switch],[data-food],[data-drill],[data-buy],[data-pack],[data-claimq],[data-claimc],[data-warm],[data-region],[data-board],[data-band],[data-fr]');
   if (!t || !S) return;
   const d = t.dataset;
   if (d.tab) return setTab(d.tab);
+  if (d.fr) return friendClick(d.fr, d.id || '');
   if (d.ui === 'closeup-x') { $('closeup')?.remove(); return; }
   if (d.ui === 'snap') { snapKino(); return; }
   if (d.fight === 'queue' || d.act === 'spar' || d.ui === 'forage' || d.act === 'switch' || d.switch != null) setTab('home');
@@ -881,4 +971,8 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferr
 $('installBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('installBtn').hidden = true; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
 
+{ // ?friend=CODE invite links: remember the code through sign-up, then add the friend once in the game.
+  const u = new URL(location.href), fc = u.searchParams.get('friend');
+  if (fc) { localStorage.setItem('kinorix-friend', fc.slice(0, 12)); u.searchParams.delete('friend'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+}
 boot().catch(e => { console.error(String(e && e.stack)); document.body.insertAdjacentHTML('afterbegin', '<p class="err" style="padding:20px">Kinorix could not reach its server. Refresh to try again.</p>'); });

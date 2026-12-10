@@ -261,6 +261,52 @@ details.fread,.fhelp{color:var(--muted)}
 @media(prefers-reduced-motion:reduce){.bubble.on .kb-emote{animation:none}}
 .screen:has(.bubble.on) .zoomhint{opacity:0;transition:opacity .2s}
 
+/* ---------- friends ---------- */
+.fr-hub{width:100%;margin-top:8px;min-height:48px;gap:6px;font:700 14px var(--text)}
+.fr-hub small{font:500 12px var(--text);opacity:.75}
+.fr-hub .i,.fr-acts .i,.fr-code .i,.fr-add .i{width:18px;height:18px}
+.fr-code{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--raised);border:1px solid var(--line2);border-radius:14px;padding:10px 12px}
+.fr-code>span{flex:1 0 100%;display:flex;flex-direction:column;min-width:0}
+.fr-code small{color:var(--muted);font:500 12px var(--text)}
+.fr-code b{font:800 26px var(--disp);letter-spacing:.12em;color:var(--sun);white-space:nowrap}
+.fr-code .btn{flex:1;min-height:44px;padding:0 14px;gap:6px}
+.fr-add{margin:10px 0;gap:8px}
+.fr-add input{flex:1;min-width:0;min-height:44px;border-radius:12px;border:1px solid var(--line2);padding:0 12px;background:transparent;color:inherit;font:700 16px var(--text);letter-spacing:.1em;text-transform:uppercase}
+.fr-add input::placeholder{letter-spacing:0;text-transform:none;font-weight:500}
+.fr-add .btn{flex:none;min-height:44px;gap:6px;padding:0 16px}
+.fr-list{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.fr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--raised);border:1px solid var(--line);border-radius:14px;padding:8px}
+.fr.open{border-color:var(--line2)}
+.fr-who{flex:1 1 160px;display:flex;align-items:center;gap:10px;min-width:0;background:none;border:0;color:inherit;text-align:left;padding:0;cursor:pointer}
+.fr-who img,.fr-ph{width:52px;height:52px;border-radius:12px;object-fit:cover;background:#0f1216;flex:none;display:grid;place-items:center}
+.fr-who>span{display:flex;flex-direction:column;min-width:0}
+.fr-who b{font:700 15px var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr-who small{color:var(--muted);font:500 12px var(--text);display:flex;align-items:center;gap:5px}
+.fr-dot{width:7px;height:7px;border-radius:50%;background:var(--muted);opacity:.5;display:inline-block}
+.fr-dot.on{background:var(--leaf);opacity:1;box-shadow:0 0 6px var(--leaf)}
+.fr-acts{display:flex;gap:6px;flex:1 1 100%}
+.fr-acts .btn{flex:1}
+.fr-acts .btn .i{color:currentColor}
+.fr-acts .btn{min-height:42px;padding:0 12px;gap:5px;font-size:13px}
+.fr-den{flex-basis:100%;border-top:1px solid var(--line);padding-top:8px}
+.fr-den>.note{margin:0 0 6px}
+.fr-kinos{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.fr-kino{display:flex;gap:8px;align-items:center;background:#0f1216;border-radius:12px;padding:6px}
+.fr-kino img{width:56px;height:56px;border-radius:10px;object-fit:cover}
+.fr-kino span{display:flex;flex-direction:column;min-width:0}
+.fr-kino b{font:700 13px var(--text)}
+.fr-kino small{color:var(--muted);font:500 11px var(--text)}
+.linkbtn{background:none;border:0;padding:4px 0;color:var(--sun);font:600 13px var(--text);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.fr-den .linkbtn{color:var(--muted);margin-top:8px}
+.finvite{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));z-index:60;width:min(520px,calc(100vw - 24px));display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--sun);border-radius:16px;padding:10px 12px;box-shadow:0 12px 40px rgba(0,0,0,.6);animation:frin .35s var(--ease)}
+.finvite>.i{width:24px;height:24px;color:var(--sun);flex:none}
+.finvite span{flex:1;font:500 15px var(--text)}
+.finvite .btn{flex:1;min-height:44px;padding:0 12px}
+.finvite .btn:first-of-type{flex-basis:40%}
+.finvite .btns{display:flex;gap:8px;flex:1 1 100%}
+.friendtag{display:inline-block;font:700 11px var(--text);letter-spacing:.06em;text-transform:uppercase;color:var(--leaf);border:1px solid var(--leaf);border-radius:6px;padding:1px 6px;margin-right:4px}
+@keyframes frin{from{opacity:0;transform:translate(-50%,16px)}}
+.tbox.fr-wait{background:rgba(255,178,63,.07);border:1px solid rgba(255,178,63,.3)}
 /* ---- first minute: hatch moment, First Steps, fight rewards ---- */
 .eggscene{cursor:pointer}
 .eggscene .eggshake{transform-origin:200px 234px;animation:eggwob .5s var(--ease)}

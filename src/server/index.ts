@@ -13,6 +13,7 @@ import { awardHonors } from '../game/honors.js';
 import { initTournament, enter as tEnter, withdraw as tWithdraw, ready as tReady, view as tView, testFast as tTestFast, tickNow as tTick } from './tournament.js';
 import { makeStripe, payInfo, createCheckout, handleWebhook, checkReturn, type PayDeps } from './pay.js';
 import { boards } from './boards.js';
+import { initFriends, friendsView, addByCode, resetCode, ping as fPing, challenge as fChallenge, accept as fAccept, decline as fDecline, cancel as fCancel } from './friends.js';
 import { initArena, dropStaleLive, fightView, queueView, joinQueue, leaveQueue, pollQueue, liveMove, liveQuit, liveView, rooms } from './arena.js';
 
 const PORT = +(process.env.PORT || 8787);
@@ -100,7 +101,7 @@ async function run(uid: string, fn: (g: Game) => Promise<void> | void, need: { s
       const loaded = (await store.load(uid)) || (await store.create(uid, freshState()));
       const S = loaded.state;
       const week = Math.floor(Date.now() / WEEK);
-      const ctx: Ctx = { now: Date.now(), testTools: TEST_TOOLS, pantryTotal: await pantryTotal(week), foundingUntil: FOUNDING_UNTIL };
+      const ctx: Ctx = { uid, now: Date.now(), testTools: TEST_TOOLS, pantryTotal: await pantryTotal(week), foundingUntil: FOUNDING_UNTIL };
       if (need.studs) ctx.studs = (await store.studs(uid, 12)).filter(r => r.lvl >= BREED_LVL).sort(() => Math.random() - 0.5).slice(0, 4).map(toOffer);
       if (need.defenders && S.pet) ctx.defenders = (await store.defenders(uid, S.pet.lvl, 20)).map(toOffer);
       const g = new Game(S, ctx);
@@ -157,7 +158,7 @@ async function readJson(req: http.IncomingMessage): Promise<any> {
 }
 const reply = (o: RunOut, uid: string, extra: any = {}) => ({ state: clientView(o.game.S), fight: fightView(uid, o.game.S, Date.now()), queue: queueView(uid, Date.now()), msg: o.game.msg, msgMs: o.game.msgMs, pantryTotal: o.game.ctotal(), now: Date.now(), ...extra });
 
-const ACTIONS = new Set(['move', 'home', 'den', 'denoff', 'ration', 'forfeit', 'setup', 'tz', 'rename', 'hatch', 'again', 'switch', 'daily', 'starter', 'warm', 'hatchEgg', 'claimQ', 'claimC', 'buy', 'breed', 'search', 'feed', 'water', 'play', 'clean', 'train', 'spar', 'wake', 'comeback', 'forage', 'breedopen', 'stud', 'honor', 'tpl', 'tcoin', 'tlvl', 'fast']);
+const ACTIONS = new Set(['move', 'home', 'den', 'denoff', 'ration', 'forfeit', 'setup', 'tz', 'rename', 'hatch', 'again', 'switch', 'daily', 'starter', 'warm', 'hatchEgg', 'claimQ', 'claimC', 'buy', 'breed', 'search', 'feed', 'water', 'play', 'clean', 'train', 'spar', 'wake', 'comeback', 'forage', 'breedopen', 'stud', 'honor', 'tpl', 'tcoin', 'tlvl', 'fast', 'gift', 'unfriend']);
 
 /* ---------- static files ---------- */
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.txt': 'text/plain', '.mp4': 'video/mp4', '.webm': 'video/webm', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.md': 'text/plain; charset=utf-8' };
@@ -254,6 +255,23 @@ const server = http.createServer(async (req, res) => {
       const o = await run(uid, function fightState(g) { g.advance(); });
       return send(res, 200, reply(o, uid));
     }
+    if (url === '/api/friends/ping' && req.method === 'GET') return send(res, 200, { friends: fPing(uid), now: Date.now() });
+    if (url === '/api/friends' && req.method === 'GET') return send(res, 200, { friends: await friendsView(uid), now: Date.now() });
+    if (url === '/api/friends' && req.method === 'POST') {
+      const body = await readJson(req), k = String(body.k || '');
+      // Codes can't be guessed (32^6), and tries are slowed down anyway.
+      if (k === 'add' && limited('fadd:' + uid, 0.05, 6)) return send(res, 429, { error: 'Too many tries. Wait a minute.' });
+      if (k === 'challenge' && limited('fch:' + uid, 0.2, 4)) return send(res, 429, { error: 'One moment, then try again.' });
+      const err = k === 'add' ? await addByCode(uid, String(body.code || ''))
+        : k === 'newcode' ? (await resetCode(uid), '')
+        : k === 'challenge' ? await fChallenge(uid, String(body.id || ''))
+        : k === 'accept' ? await fAccept(uid)
+        : k === 'decline' ? (fDecline(uid), '')
+        : k === 'cancel' ? (fCancel(uid), '')
+        : 'Unknown action.';
+      const o = await run(uid, function friendsState(g) { g.advance(); });
+      return send(res, 200, reply(o, uid, { friends: await friendsView(uid), error: err || null }));
+    }
     if (url === '/api/tourney' && req.method === 'GET') {
       // If the game_kv table hasn't been created yet, the rest of the game keeps working.
       const tv = await tView(uid).catch(e => { console.error('[tourney view]', e.message); return null; });
@@ -307,6 +325,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 initArena(run);
+initFriends(store, run);
 initTournament(store, run, TEST_TOOLS);
 void rooms;
 server.listen(PORT, () => {
