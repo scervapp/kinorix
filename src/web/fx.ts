@@ -27,6 +27,7 @@ function ensure(): boolean {
     host = scr; cv = document.createElement('canvas'); cv.className = 'fx-layer'; cv.setAttribute('aria-hidden', 'true');
     scr.appendChild(cv); ctx = cv.getContext('2d'); W = 0;
   }
+  if (activeClip && activeClip.parentNode !== scr) { scr.insertBefore(activeClip, cv); activeClip.play().catch(() => {}); }
   const w = scr.clientWidth, h = scr.clientHeight;
   if (w !== W || h !== H) { W = w; H = h; dpr = Math.min(2, devicePixelRatio || 1); cv!.width = Math.round(w * dpr); cv!.height = Math.round(h * dpr); }
   return W > 0 && H > 0;
@@ -123,20 +124,23 @@ export function care(k: string) {
 }
 
 /** Pre-rendered Flow effect clips (black background, screen-blended over the Kino). List a clip here once its file is in public/art/fx/. */
-const FX_CLIPS = new Set<string>([]);
+const FX_CLIPS = new Set<string>(['evolve-fire', 'evolve-water', 'evolve-nature', 'evolve-storm', 'levelup']);
 const FX_EL: Record<string, string> = { ember: 'fire', pud: 'water', moss: 'nature', air: 'storm' };
-function clip(name: string) {
-  if (!FX_CLIPS.has(name) || !host) return;
+let activeClip: HTMLVideoElement | null = null;
+function clip(name: string): boolean {
+  if (!FX_CLIPS.has(name) || !host) return false;
   const v = document.createElement('video'); v.className = 'fx-clip'; v.src = `/art/fx/${name}.mp4`;
   v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
-  v.onended = v.onerror = () => v.remove(); host.appendChild(v); v.play().catch(() => v.remove());
+  v.onended = v.onerror = () => { v.remove(); if (activeClip === v) activeClip = null; };
+  activeClip = v; host.appendChild(v); v.play().catch(() => v.onerror?.(new Event('error')));
+  return true;
 }
 
 /** Level-up (small) or growth / evolution (big): energy gathers in, flashes, then bursts out in the element's colour. */
 export function levelUp(big: boolean) {
   if (RM || !ensure()) return;
   const x = kx(), y = ky() - H * 0.1, cols = EL_COL[el] || EL_COL.ember, n = big ? 46 : 22;
-  clip(big ? `evolve-${FX_EL[el] || 'fire'}` : 'levelup');
+  const withClip = clip(big ? `evolve-${FX_EL[el] || 'fire'}` : 'levelup');
   for (let i = 0; i < n; i++) { const a = rnd(0, 6.283), d = rnd(W * 0.35, W * 0.6), life = rnd(0.5, 0.8); add({ k: 'spark', x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.7, vx: -Math.cos(a) * d / life, vy: -Math.sin(a) * d * 0.7 / life, life, s: rnd(1.2, 2.4), c: pick(cols) }); }
   setTimeout(() => {
     if (!ensure()) return;
@@ -146,7 +150,7 @@ export function levelUp(big: boolean) {
     const k = EL_KIND[el] || 'ember';
     for (let i = 0; i < n * 1.6; i++) { const a = rnd(0, 6.283), v = rnd(80, big ? 300 : 200); add({ k: k === 'wisp' ? 'spark' : k === 'leaf' ? 'leaf' : 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, g: 160, life: rnd(0.8, 1.6), s: k === 'leaf' ? rnd(3, 5) : rnd(1.4, 3), r: rnd(0, 6), vr: rnd(-6, 6), c: pick(cols) }); }
     schedule();
-  }, 650);
+  }, withClip && big ? 1000 : 650); // the Flow clip flashes at ~1s: burst with it
   schedule();
 }
 
