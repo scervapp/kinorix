@@ -417,13 +417,25 @@ function fightPanel(b, p) {
   const ph = phase(), R = FT.reveal, o = b.opp;
   const pips = (n, c) => `<span class="pips">${Array.from({ length: 10 }, (_, i) => `<i style="background:${i < n ? c : 'transparent'}"></i>`).join('')}</span>`;
   const hist = o.hist?.length ? `Rival's last moves: ${o.hist.map(m => esc(moveLabel(o, m))).join(', ')}` : 'No moves yet.';
-  const head = `${b.kind === 'tourney' ? '<p style="margin:10px 0 0"><span class="deathtag">Death match · weekend tournament</span></p>' : ''}<div class="fhead"><span>Turn ${Math.min(b.turn, b.maxTurns || 12)} of ${b.maxTurns || 12}</span><span class="focus" title="Win a turn (beat the rival's move or hit harder) to charge it. At 3 your finisher unlocks.">Finisher ${[0, 1, 2].map(i => `<i class="${i < (b.me.focus || 0) ? 'on' : ''}"></i>`).join('')}</span><span>Your energy ${pips(b.me.en, 'var(--sun)')}</span><span>Rival energy ${pips(o.en, '#e5484d')}</span></div>${b.turn <= 1 ? fightRibbons(b.me, o) : ''}`;
+  const head = `${b.kind === 'tourney' ? '<p style="margin:10px 0 0"><span class="deathtag">Death match · weekend tournament</span></p>' : ''}<div class="fhead"><span>Turn ${Math.min(b.turn, b.maxTurns || 12)} of ${b.maxTurns || 12}</span><span class="focus" title="Win a turn (beat the rival's move or hit harder) to charge it. At 3 your finisher unlocks.">Finisher ${[0, 1, 2].map(i => `<i class="${i < (b.me.focus || 0) ? 'on' : ''}"></i>`).join('')}</span><span>Your energy ${pips(b.me.en, 'var(--sun)')}</span><span>Rival energy ${pips(o.en, '#e5484d')}</span><span class="focus rival" title="The rival's finisher. At 3 it can unleash it.">Rival finisher ${[0, 1, 2].map(i => `<i class="${i < (o.focus || 0) ? 'on' : ''}"></i>`).join('')}</span></div><p class="note fread">${fightRead(b)}</p>${b.turn <= 1 ? fightRibbons(b.me, o) : ''}`;
   const rv = R && (ph === 'reveal' || ph === 'over') ? `<div class="reveal">${R.log.slice(0, 4).map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
   if (ph === 'over') return `${rv}<div class="confirm"><h3>${b.over === 'win' ? `${esc(p.name)} wins!` : b.over === 'dead' ? `${esc(b.me.name)} has fallen` : b.soft ? `${esc(b.me.name)} is worn out` : `${esc(b.me.name)} is knocked out`}</h3><p>${esc(b.result || '')}</p><div class="actions"><button class="btn" data-act="home">Back to the meadow</button></div></div>`;
   if (ph === 'reveal') return head + rv;
   if (ph === 'wait') return `${head}<div class="confirm"><h3>Locked in${FT.locked && FT.locked.m !== '?' ? ': ' + esc(moveLabel(b.me, FT.locked.m)) : ''}</h3><p id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</p></div>`;
   const started = Date.now() >= FT.start;
   return `${head}<div class="ftimer"><b id="ftimer"></b></div><p class="note fline"><span id="fsecs"></span> · <span id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</span> · ${hist}</p><div class="moves">${b.moves.filter(x => x.m !== 'finish' || !x.why).map(x => `<button class="move${x.m === 'finish' ? ' finish' : ''}${!x.why && MOVE_BEATS[x.m]?.includes(o.hist?.[o.hist.length - 1]) ? ' good' : ''}" data-move="${x.m}" ${x.why || !started ? 'disabled' : ''} title="${esc(MOVE_TIP[x.m] || '')}"><b>${MOVE_ICON[x.m] || ''} ${esc(x.name)}</b><small>${x.cost ? x.cost + ' energy' : 'free'}${x.why ? ' · ' + esc(x.why) : ''}</small><small class="tip">${esc(MOVE_TIP[x.m] || (x.m === 'elder' ? ELD[p.sp][1] : x.m === 'finish' ? 'Unstoppable: can\'t be dodged, pierces guard.' : POW[powKey(p)]?.[1] || ''))}</small></button>`).join('')}</div><p class="note fline">⚡ beats 💨 · 🛡️ blocks ⚡ · 🌀 breaks 🛡️ · 💨 beats 💥 and 🌀 · 💥 beats ⚡ and 🌀. Glowing moves beat the rival's last move. Win 3 turns to unlock a 🔥 finisher.</p><div class="actions"><button class="btn alt" data-fight="forfeit">Give up</button></div>`;
+}
+/** What a keeper can read before picking: their own Kino's bond, and the rival's temperament and habits so far. */
+function fightRead(b) {
+  const me = b.me, o = b.opp, bond = Math.round(Math.max(0, Math.min(100, (me.trust ?? 50) - 5 * (me.resent || 0))));
+  const obey = Math.round(Math.max(0.4, Math.min(0.98, 0.65 + 0.33 * Math.pow(bond / 100, 0.8) - 0.03 * (me.wounds || 0) - ((me.hunger ?? 80) < 20 ? 0.05 : 0))) * 100);
+  const mine = `♥ Bond ${bond}: obeys about ${obey}% of the time${me.resent >= 2 ? ', may sulk (resentful)' : bond >= 75 ? ', started 1 charge into its finisher' : ''}`;
+  const temper = (o.bold ?? 50) > 62 ? 'Hot-headed: if it disobeys it swings a heavy blow' : (o.bold ?? 50) < 38 ? 'Timid: if it disobeys it guards' : '';
+  const h = o.hist || [], n = h.length, att = h.filter(m => ATTACKS.includes(m)).length, def = h.filter(m => m === 'guard' || m === 'dodge').length;
+  const habit = n < 3 ? '' : att / n >= 0.6 ? `Plays aggressive (${att} of ${n} attacks)` : def / n >= 0.6 ? `Plays defensive (${def} of ${n} guards/dodges)` : h.filter(m => m === 'feint').length >= 2 ? 'Likes to feint' : 'Mixes it up';
+  const next = (me.turns || 0) + 1, heat = next >= 6 ? `🔥 Sudden heat: hits x${(1 + 0.2 * (next - 5)).toFixed(1)}` : next === 5 ? 'Sudden heat starts next turn' : '';
+  const ctx = [heat, me.grudge > 1 && `${me.name} holds a grudge: hits 15% harder`, o.grudge > 1 && `${o.name} holds a grudge`, me.home && `${me.name} is on home ground: +15%`, o.home && `${o.name} is on home ground`, o.rattled && `${o.name} looks rattled after that counter (less likely to obey)`, me.rattled && `${me.name} is rattled (less likely to obey)`, (me.hunger ?? 80) < 20 && `${me.name} is hungry and distracted`];
+  return [mine, temper, habit, ...ctx].filter(Boolean).map(esc).join(' · ');
 }
 const MOVE_ICON = { quick: '⚡', heavy: '💥', feint: '🌀', guard: '🛡️', dodge: '💨', sig: '✨', elder: '👑', finish: '🔥' };
 const MOVE_BEATS = { quick: ['dodge'], heavy: ['quick', 'feint'], feint: ['guard'], guard: ['quick'], dodge: ['heavy', 'feint'] };
@@ -440,12 +452,12 @@ function revealFx(b, p) {
   const o = b.opp, mine = R.mine, theirs = R.theirs, fx = R.fx || [];
   const tOp = 0.75, tMe = 1.45; // when each Kino's attack lands (the rival's after yours)
   const pop = (e, i, t) => {
-    const lbl = e.k === 'hit' ? `−${e.n}` : e.k === 'heal' ? `+${e.n}` : e.k === 'block' ? 'BLOCKED!' : e.k === 'dodge' ? 'DODGED!' : e.k === 'miss' ? 'MISS' : e.k === 'read' ? (e.n >= 3 ? '🔥 FINISHER READY!' : `TURN WON ${e.n}/3`) : '';
-    const extra = e.k === 'hit' && (e.crit || e.super) ? `<small>${e.crit ? 'CRIT!' : 'SUPER!'}</small>` : '';
+    const lbl = e.k === 'note' ? esc(e.t || '') : e.k === 'hit' ? `−${e.n}` : e.k === 'heal' ? `+${e.n}` : e.k === 'block' ? 'BLOCKED!' : e.k === 'dodge' ? 'DODGED!' : e.k === 'miss' ? 'MISS' : e.k === 'read' ? (e.n >= 3 ? '🔥 FINISHER READY!' : `TURN WON ${e.n}/3`) : '';
+    const extra = e.k === 'hit' && (e.crit || e.super) ? `<small>${e.crit ? '♥ BOND CRIT!' : 'SUPER!'}</small>` : '';
     return `<b class="pop ${e.on} ${e.k}${e.big ? ' big' : ''}" style="animation-delay:${(t + i * 0.22).toFixed(2)}s">${lbl}${extra}</b>`;
   };
   let iMe = 0, iOp = 0;
-  const pops = fx.map(e => e.k === 'read' ? pop(e, 0, 1.9) : e.on === 'op' ? pop(e, iOp++, tOp) : pop(e, iMe++, e.k === 'heal' ? tOp : tMe)).join('');
+  const pops = fx.map(e => e.k === 'note' ? pop(e, 0, 0.2) : e.k === 'read' ? pop(e, 0, 1.9) : e.on === 'op' ? pop(e, iOp++, tOp) : pop(e, iMe++, e.k === 'heal' ? tOp : tMe)).join('');
   const bigHit = fx.some(e => e.k === 'hit' && e.big);
   const special = m => m === 'sig' || m === 'elder' || m === 'finish';
   const layer = `<div class="vsban"><span>${MOVE_ICON[mine] || '…'} ${esc(moveLabel(b.me, mine))}</span><em>vs</em><span>${esc(moveLabel(o, theirs))} ${MOVE_ICON[theirs] || '…'}</span></div>${special(mine) ? burst(p.sp, 'op', tOp - 0.1) : ''}${special(theirs) ? burst(o.sp, 'me', tMe - 0.1) : ''}${pops}${bigHit ? '<i class="quake"></i>' : ''}`;
