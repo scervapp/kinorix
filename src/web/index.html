@@ -259,6 +259,29 @@ p.note.fread{margin:4px 0 0;font-size:12px;color:#f2eaf6;opacity:1}
 .btn.discord{display:inline-flex;align-items:center;gap:8px;justify-content:center;background:#5865f2;color:#fff;text-decoration:none;box-shadow:0 4px 0 #3c45a5;margin-top:6px}
 .discordnudge{text-align:center;margin:4px 0 12px}.discordnudge a{display:inline-flex;align-items:center;gap:6px;color:#5865f2;font-weight:700;text-decoration:none}
 .hub small{font-weight:400;font-size:12px;opacity:.8}
+/* Fight: the arena grows into the height left above the move buttons; text stays short below it */
+#screen.fight{aspect-ratio:auto;flex:1 1 auto;min-height:min(230px,36dvh)}
+#screen:has(.duel) .bubble{left:50%;transform:translateX(-50%);bottom:6px;max-width:90%;width:max-content;font-size:12px;line-height:1.3;padding:4px 10px;text-align:center;border-radius:10px;background:rgba(20,12,28,.78);color:#f2eaf6;box-shadow:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hp .gauge{display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px}
+.hp .pips{margin:0}.hp .pips i{width:5px;height:8px}
+.hp .focus{display:inline-flex;gap:2px;align-items:center;font-size:10px;line-height:1}.hp .focus i{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--sun)}.hp .focus i.on{background:var(--sun);box-shadow:0 0 5px var(--sun)}
+.hp .focus.rival i{border-color:#e5484d}.hp .focus.rival i.on{background:#e5484d;box-shadow:0 0 5px #e5484d}
+#below .fline{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;margin:6px 0 0}
+#below .fline .deathtag{font-size:11px;padding:1px 8px}
+details.fread{margin:2px 0 0;font-size:12px;color:#e3d6ec}
+details.fread summary{list-style:none;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+details.fread summary::-webkit-details-marker{display:none}
+details.fread[open] summary{white-space:normal}
+#below .fribs{margin-top:4px}
+#below .moves{margin-top:6px}
+.frow{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-top:6px}
+.fhelp{font-size:12px;color:#e3d6ec;flex:1}.fhelp summary{cursor:pointer;min-height:32px;display:flex;align-items:center}.fhelp p{margin:0 0 4px}
+.giveup{flex:none;min-height:32px;padding:0 6px;border:0;background:none;color:#ffb3b8;font:700 13px Nunito,sans-serif;text-decoration:underline;cursor:pointer}
+.hp>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hp small{white-space:normal}
+@media(max-height:620px){#screen.fight{min-height:170px}#below .move{min-height:46px;padding:4px 8px}#below .move b{font-size:13px}}
+/* keep the arena the same size between picking and the turn replay */
+.device:has(#screen.fight) #below{min-height:250px}
+@media(max-height:620px){.device:has(#screen.fight) #below{min-height:0}}
 </style>
 <style>
 .gate{max-width:520px;margin:6vh auto;padding:28px;background:var(--panel);border:1px solid var(--line);border-radius:24px}
