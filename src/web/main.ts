@@ -207,7 +207,7 @@ function renderCoins() {
 let TAB = localStorage.getItem('kinorix-tab') || 'home';
 let FIGHT = null, QUEUE = null, TOUR = null, TENTER = false, TLAST = 0;
 const FT = { id: null, shownTurn: 0, waitUntil: 0, revealUntil: 0, reveal: null, prev: null, deadline: 0, start: 0, oppLockAt: null, locked: null, lastPoll: 0, polling: false };
-const MOVE_TIP = { quick: 'Fast light hit. Beats Dodge, blocked by Guard.', heavy: 'Big hit that lands last. Beats Quick and Feint, dodged by Dodge.', feint: 'Breaks a Guard and staggers. Loses to Quick and Dodge.', guard: 'Blocks Quick, halves Heavy, +1 energy. Broken by Feint.', dodge: 'Avoids Heavy and Feint. Caught by Quick. Not twice in a row.' };
+const MOVE_TIP = { finish: 'Unstoppable: can\'t be dodged, pierces guard.', quick: 'Fast light hit. Beats Dodge, blocked by Guard.', heavy: 'Big hit that lands last. Beats Quick and Feint, dodged by Dodge.', feint: 'Breaks a Guard and staggers. Loses to Quick and Dodge.', guard: 'Blocks Quick, halves Heavy, +1 energy. Broken by Feint.', dodge: 'Avoids Heavy and Feint. Caught by Quick. Not twice in a row.' };
 function setFight(v) {
   if (!v) { FIGHT = null; FT.id = null; FT.locked = null; return; }
   const t = Date.now();
@@ -273,9 +273,11 @@ function renderScreen() {
     const o = b.opp, ph = phase(), mh = shownHp('me'), oh = shownHp('opp'), done = b.over && ph === 'over';
     key = ['b', b.id, ph, mh, oh, b.over, b.me.burn, b.opp.burn, b.me.poison, b.opp.poison, b.me.root, b.opp.root, b.me.stagger, b.opp.stagger].join();
     const fx = c => [c.burn && 'Burned', c.poison && 'Poison x' + c.poison, c.root && 'Rooted', c.stagger && 'Staggered', c.stun && 'Stunned', c.wounds && c.wounds + ' wound' + (c.wounds > 1 ? 's' : '')].filter(Boolean).join(' · ');
-    const shake = ph === 'reveal' ? ' class="hitfx"' : '';
-    const meDown = done && b.over === 'lose', opDown = done && b.over === 'win';
-    html = `<div class="duel"><img class="duel-me${meDown ? ' down' : ''}" src="${fightPhoto(p.sp, p.stage)}" alt=""><img class="duel-op${opDown ? ' down' : ''}${ph === 'reveal' ? ' hitfx' : ''}" src="${fightPhoto(o.sp, o.stage)}" alt=""></div><div class="hp"><div>${esc(p.name)} · ${EL[p.sp]} · ${mh}/${b.me.max}<i><b style="width:${(mh / b.me.max) * 100}%"></b></i><small>${fx(b.me)}</small></div><div>${b.keeper ? `<span class="keeper">${esc(b.keeper.name)} · ${b.keeper.record.w}–${b.keeper.record.l}</span><br>` : ''}${esc(o.name)} · ${EL[o.sp]} · Lv ${o.lvl}<i><b style="width:${(oh / o.max) * 100}%;background:#e5484d"></b></i><small>${fx(o)}</small></div></div>`;
+        const meDown = done && b.over === 'lose', opDown = done && b.over === 'win';
+    const rf = ph === 'reveal' ? revealFx(b, p) : { me: '', op: '', layer: '' };
+    const prevHp = side => (ph === 'reveal' && FT.prev ? FT.prev[side] : null);
+    const drain = (side, max, delay) => { const pv = prevHp(side); return pv != null && pv !== (side === 'me' ? mh : oh) ? `;--from:${(pv / max) * 100}%;animation:drain .5s ease-out ${delay}s backwards` : ''; };
+    html = `<div class="duel"><img class="duel-me${meDown ? ' down' : ''}${rf.me}" src="${fightPhoto(p.sp, p.stage)}" alt=""><img class="duel-op${opDown ? ' down' : ''}${rf.op}" src="${fightPhoto(o.sp, o.stage)}" alt="">${rf.layer}</div><div class="hp"><div>${esc(p.name)} · ${EL[p.sp]} · ${mh}/${b.me.max}<i><b style="width:${(mh / b.me.max) * 100}%${drain('me', b.me.max, 1.45)}"></b></i><small>${fx(b.me)}</small></div><div>${b.keeper ? `<span class="keeper">${esc(b.keeper.name)} · ${b.keeper.record.w}–${b.keeper.record.l}</span><br>` : ''}${esc(o.name)} · ${EL[o.sp]} · Lv ${o.lvl}<i><b style="width:${(oh / o.max) * 100}%;background:#e5484d${drain('opp', o.max, 0.75)}"></b></i><small>${fx(o)}</small></div></div>`;
   } else if (['dead', 'lost', 'legend'].includes(p.status)) {
     key = 'dead' + p.status;
     html = `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice">${backdrop()}${p.status !== 'lost' ? `<ellipse cx="200" cy="232" rx="60" ry="9" fill="#000" opacity=".2"/><path d="M160 232V150C160 118 240 118 240 150V232Z" fill="${p.status === 'legend' ? '#f2c94c' : '#b7aebf'}" stroke="#4a3f52" stroke-width="3"/><path d="M168 228V152C168 128 192 124 200 124" stroke="#fff" stroke-width="4" opacity=".4" fill="none"/><text x="200" y="168" text-anchor="middle" font-family="Fredoka,sans-serif" font-size="20" fill="#36194a">${esc(p.name)}</text><text x="200" y="192" text-anchor="middle" font-family="Nunito,sans-serif" font-size="13" fill="#36194a">Lv ${p.lvl} · ${esc(speciesName(p))}</text><circle cx="170" cy="230" r="6" fill="#ff8fb1"/><circle cx="182" cy="232" r="5" fill="#ffc83d"/>` : `<path d="M150 232l50-40 50 40" stroke="#8a6a4a" stroke-width="6" fill="none"/><text x="200" y="180" text-anchor="middle" font-family="Fredoka,sans-serif" font-size="18" fill="#36194a">${esc(p.name)} is gone</text>`}</svg>`;
@@ -337,16 +339,43 @@ function fightPanel(b, p) {
   const ph = phase(), R = FT.reveal, o = b.opp;
   const pips = (n, c) => `<span class="pips">${Array.from({ length: 10 }, (_, i) => `<i style="background:${i < n ? c : 'transparent'}"></i>`).join('')}</span>`;
   const hist = o.hist?.length ? `Rival's last moves: ${o.hist.map(m => esc(moveLabel(o, m))).join(', ')}` : 'No moves yet.';
-  const head = `${b.kind === 'tourney' ? '<p style="margin:10px 0 0"><span class="deathtag">Death match · weekend tournament</span></p>' : ''}<div class="fhead"><span>Turn ${Math.min(b.turn, 12)} of 12</span><span>Your energy ${pips(b.me.en, 'var(--sun)')}</span><span>Rival energy ${pips(o.en, '#e5484d')}</span></div>${b.turn <= 1 ? fightRibbons(b.me, o) : ''}`;
-  const rv = R && (ph === 'reveal' || ph === 'over') ? `<div class="reveal"><div class="vs"><b>${esc(moveLabel(b.me, R.mine))}</b><span>vs</span><b>${esc(moveLabel(o, R.theirs))}</b></div>${R.log.map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
+  const head = `${b.kind === 'tourney' ? '<p style="margin:10px 0 0"><span class="deathtag">Death match · weekend tournament</span></p>' : ''}<div class="fhead"><span>Turn ${Math.min(b.turn, b.maxTurns || 12)} of ${b.maxTurns || 12}</span><span class="focus" title="Win a turn (beat the rival's move or hit harder) to charge it. At 3 your finisher unlocks.">Finisher ${[0, 1, 2].map(i => `<i class="${i < (b.me.focus || 0) ? 'on' : ''}"></i>`).join('')}</span><span>Your energy ${pips(b.me.en, 'var(--sun)')}</span><span>Rival energy ${pips(o.en, '#e5484d')}</span></div>${b.turn <= 1 ? fightRibbons(b.me, o) : ''}`;
+  const rv = R && (ph === 'reveal' || ph === 'over') ? `<div class="reveal">${R.log.slice(0, 4).map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
   if (ph === 'over') return `${rv}<div class="confirm"><h3>${b.over === 'win' ? `${esc(p.name)} wins!` : b.over === 'dead' ? `${esc(b.me.name)} has fallen` : `${esc(b.me.name)} is knocked out`}</h3><p>${esc(b.result || '')}</p><div class="actions"><button class="btn" data-act="home">Back to the meadow</button></div></div>`;
   if (ph === 'reveal') return head + rv;
   if (ph === 'wait') return `${head}<div class="confirm"><h3>Locked in${FT.locked && FT.locked.m !== '?' ? ': ' + esc(moveLabel(b.me, FT.locked.m)) : ''}</h3><p id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</p></div>`;
   const started = Date.now() >= FT.start;
-  return `${head}<div class="ftimer"><b id="ftimer"></b></div><p class="note fline"><span id="fsecs"></span> · <span id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</span> · ${hist}</p><div class="moves">${b.moves.map(x => `<button class="move" data-move="${x.m}" ${x.why || !started ? 'disabled' : ''} title="${esc(MOVE_TIP[x.m] || '')}"><b>${esc(x.name)}</b><small>${x.cost ? x.cost + ' energy' : 'free'}${x.why ? ' · ' + esc(x.why) : ''}</small><small class="tip">${esc(MOVE_TIP[x.m] || (x.m === 'elder' ? ELD[p.sp][1] : POW[powKey(p)]?.[1] || ''))}</small></button>`).join('')}</div><p class="note fline">Guard blocks Quick · Feint breaks Guard · Dodge beats Heavy and Feint · Quick catches Dodge</p><div class="actions"><button class="btn alt" data-fight="forfeit">Give up</button></div>`;
+  return `${head}<div class="ftimer"><b id="ftimer"></b></div><p class="note fline"><span id="fsecs"></span> · <span id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</span> · ${hist}</p><div class="moves">${b.moves.filter(x => x.m !== 'finish' || !x.why).map(x => `<button class="move${x.m === 'finish' ? ' finish' : ''}${!x.why && MOVE_BEATS[x.m]?.includes(o.hist?.[o.hist.length - 1]) ? ' good' : ''}" data-move="${x.m}" ${x.why || !started ? 'disabled' : ''} title="${esc(MOVE_TIP[x.m] || '')}"><b>${MOVE_ICON[x.m] || ''} ${esc(x.name)}</b><small>${x.cost ? x.cost + ' energy' : 'free'}${x.why ? ' · ' + esc(x.why) : ''}</small><small class="tip">${esc(MOVE_TIP[x.m] || (x.m === 'elder' ? ELD[p.sp][1] : x.m === 'finish' ? 'Unstoppable: can\'t be dodged, pierces guard.' : POW[powKey(p)]?.[1] || ''))}</small></button>`).join('')}</div><p class="note fline">⚡ beats 💨 · 🛡️ blocks ⚡ · 🌀 breaks 🛡️ · 💨 beats 💥 and 🌀 · 💥 beats ⚡ and 🌀. Glowing moves beat the rival's last move. Win 3 turns to unlock a 🔥 finisher.</p><div class="actions"><button class="btn alt" data-fight="forfeit">Give up</button></div>`;
+}
+const MOVE_ICON = { quick: '⚡', heavy: '💥', feint: '🌀', guard: '🛡️', dodge: '💨', sig: '✨', elder: '👑', finish: '🔥' };
+const MOVE_BEATS = { quick: ['dodge'], heavy: ['quick', 'feint'], feint: ['guard'], guard: ['quick'], dodge: ['heavy', 'feint'] };
+const ATTACKS = ['quick', 'heavy', 'feint', 'sig', 'elder', 'finish'];
+const EL_FX = { ember: ['#ff7a1a', '#ffd23f'], moss: ['#5fbf4a', '#c8f07a'], pud: ['#3aa0ff', '#b8e6ff'], air: ['#e8eef5', '#9fb4c8'] };
+/** Particles for a signature, elder or finishing move, in the attacker's element colors. */
+function burst(sp, side, delay) {
+  const [a, b] = EL_FX[sp] || EL_FX.air;
+  return `<span class="burst ${side}" style="animation-delay:${delay}s">${Array.from({ length: 14 }, (_, i) => { const ang = (i / 14) * 6.283, r = 40 + (i % 3) * 22; return `<i style="--x:${Math.round(Math.cos(ang) * r)}px;--y:${Math.round(Math.sin(ang) * r * 0.7)}px;background:${i % 2 ? a : b};animation-delay:${delay}s"></i>`; }).join('')}</span>`;
+}
+/** The move-vs-move banner, lunges, hit numbers and bursts for one turn's reveal. */
+function revealFx(b, p) {
+  const R = FT.reveal; if (!R) return { me: '', op: '', layer: '' };
+  const o = b.opp, mine = R.mine, theirs = R.theirs, fx = R.fx || [];
+  const tOp = 0.75, tMe = 1.45; // when each Kino's attack lands (the rival's after yours)
+  const pop = (e, i, t) => {
+    const lbl = e.k === 'hit' ? `−${e.n}` : e.k === 'heal' ? `+${e.n}` : e.k === 'block' ? 'BLOCKED!' : e.k === 'dodge' ? 'DODGED!' : e.k === 'miss' ? 'MISS' : e.k === 'read' ? (e.n >= 3 ? '🔥 FINISHER READY!' : `TURN WON ${e.n}/3`) : '';
+    const extra = e.k === 'hit' && (e.crit || e.super) ? `<small>${e.crit ? 'CRIT!' : 'SUPER!'}</small>` : '';
+    return `<b class="pop ${e.on} ${e.k}${e.big ? ' big' : ''}" style="animation-delay:${(t + i * 0.22).toFixed(2)}s">${lbl}${extra}</b>`;
+  };
+  let iMe = 0, iOp = 0;
+  const pops = fx.map(e => e.k === 'read' ? pop(e, 0, 1.9) : e.on === 'op' ? pop(e, iOp++, tOp) : pop(e, iMe++, e.k === 'heal' ? tOp : tMe)).join('');
+  const bigHit = fx.some(e => e.k === 'hit' && e.big);
+  const special = m => m === 'sig' || m === 'elder' || m === 'finish';
+  const layer = `<div class="vsban"><span>${MOVE_ICON[mine] || '…'} ${esc(moveLabel(b.me, mine))}</span><em>vs</em><span>${esc(moveLabel(o, theirs))} ${MOVE_ICON[theirs] || '…'}</span></div>${special(mine) ? burst(p.sp, 'op', tOp - 0.1) : ''}${special(theirs) ? burst(o.sp, 'me', tMe - 0.1) : ''}${pops}${bigHit ? '<i class="quake"></i>' : ''}`;
+  return { me: ATTACKS.includes(mine) ? ' lunge' : mine === 'guard' ? ' brace' : mine === 'dodge' ? ' hop' : '', op: ATTACKS.includes(theirs) ? ' lunge2' : theirs === 'guard' ? ' brace' : theirs === 'dodge' ? ' hop2' : '', layer };
 }
 const MOVE_NAMES = { quick: 'Quick strike', heavy: 'Heavy blow', feint: 'Feint', guard: 'Guard', dodge: 'Dodge', sulk: 'Sulk', stunned: 'Stunned' };
-function moveLabel(f, m) { return m === 'sig' ? POW[powKey(f)]?.[0] || 'Signature' : m === 'elder' ? ELD[f.sp]?.[0] || 'Elder power' : MOVE_NAMES[m] || m; }
+const FINISH_NAMES = { ember: 'Blazing Finish', moss: 'Thornquake Finish', pud: 'Tidal Finish', air: 'Tempest Finish' };
+function moveLabel(f, m) { return m === 'sig' ? POW[powKey(f)]?.[0] || 'Signature' : m === 'elder' ? ELD[f.sp]?.[0] || 'Elder power' : m === 'finish' ? FINISH_NAMES[f.sp] || 'Finisher' : MOVE_NAMES[m] || m; }
 
 function renderSide() {
   const p = S.pet, b = B();
@@ -546,4 +575,4 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferr
 $('installBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('installBtn').hidden = true; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
 
-boot().catch(e => { console.error(e); document.body.insertAdjacentHTML('afterbegin', '<p class="err" style="padding:20px">Kinorix could not reach its server. Refresh to try again.</p>'); });
+boot().catch(e => { console.error(String(e && e.stack)); document.body.insertAdjacentHTML('afterbegin', '<p class="err" style="padding:20px">Kinorix could not reach its server. Refresh to try again.</p>'); });

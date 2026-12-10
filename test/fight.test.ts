@@ -36,3 +36,24 @@ test('low trust makes a Kino disobey more often', () => {
   assert.ok(obeyChance(mk('ember', { trust: 100 })) > 0.95);
   assert.ok(obeyChance(mk('ember', { trust: 0 })) < 0.7);
 });
+
+test('winning turns charges the finisher, which then ignores dodge', () => {
+  const A = mk('ember'), B = mk('ember');
+  assert.match(blocked(A, 'finish'), /Win 3 more/);
+  const out = resolveTurn(A, B, 'guard', 'quick', sure);
+  assert.equal(A.focus, 1);
+  assert.ok(out.fx.some(e => e.on === 'A' && e.k === 'block'));
+  A.focus = 3; A.en = 10;
+  assert.equal(blocked(A, 'finish'), '');
+  const hp = B.hp, o2 = resolveTurn(A, B, 'finish', 'dodge', sure);
+  assert.ok(B.hp < hp);
+  assert.equal(A.focus, 0);
+  assert.ok(o2.fx.some(e => e.on === 'B' && e.k === 'hit'));
+});
+
+test('casual damage multiplier scales hits', () => {
+  const A = mk('ember'), B = mk('ember'), C = mk('ember'), D = mk('ember');
+  C.dm = 1.35;
+  resolveTurn(A, B, 'heavy', 'guard', sure); resolveTurn(C, D, 'heavy', 'guard', sure);
+  assert.ok(B.max - B.hp < D.max - D.hp);
+});

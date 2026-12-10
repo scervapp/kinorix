@@ -13,6 +13,9 @@ import { thinkMs, type Keeper } from './keepers.js';
 import { topRibbons, fakeRibbons } from './honors.js';
 
 export type State = any;
+/** Spars and wild fights: at most this many turns, damage times CASUAL_DM, rival answers in about a second. */
+const CASUAL_TURNS = 8, CASUAL_DM = 1.2;
+const casualThink = () => Math.round(700 + Math.random() * 900);
 export type Pet = any;
 
 /** Data the server looks up before running an action. */
@@ -392,9 +395,12 @@ export class Game {
     const me = makeFighter({ ...p, trust: effTrust(p) + 5 * (p.resent || 0) }, { home: R ? R.home === p.sp : false, grudge: rival ? 1.15 : 1 });
     const of = makeFighter(opp, { home: R ? R.home === opp.sp : false });
     if (o.keeper) of.rib = fakeRibbons(opp.lvl, o.keeper.record);
+    // Spars and wild fights are quick and punchy: fewer turns, harder hits, and the rival answers fast.
+    const casual = kind !== 'ranked';
+    if (casual) { me.dm = of.dm = CASUAL_DM; me.counter = of.counter = true; if (style === 'cautious') style = pick(['aggressive', 'tricky'] as Style[]); }
     S.battle = {
       id: uuid(), kind, petId: p.id, me, opp: of, keeper: keeperInfo, style, pvp, rival: !!rival, region: R ? o.reg : null, forage: kind === 'wild',
-      turn: 1, turnAt: this.now, oppLockAt: this.now + thinkMs(style), miss: 0, over: null, last: null, startedAt: this.now,
+      turn: 1, turnAt: this.now, oppLockAt: this.now + (casual ? casualThink() : thinkMs(style)), maxTurns: casual ? CASUAL_TURNS : MAX_TURNS, miss: 0, over: null, last: null, startedAt: this.now,
     };
     if (o.keeper) S.recentKeepers = [o.keeper.id, ...(S.recentKeepers || [])].slice(0, 12);
     const eo = adv(p.sp, of.sp) ? ' Your element has the edge.' : adv(of.sp, p.sp) ? ' Their element has the edge.' : '';
@@ -422,9 +428,9 @@ export class Game {
     const om = aiPick(B.opp, B.me, B.style);
     const out = resolveTurn(B.me, B.opp, m, om);
     const revealAt = Math.max(this.now, auto ? 0 : B.oppLockAt || 0);
-    B.last = { turn: B.turn, mine: out.a, theirs: out.b, picked: m, obeyed: out.aObeyed, log: out.log, revealAt, auto };
-    B.turn++; B.turnAt = revealAt + REVEAL_MS; B.oppLockAt = B.turnAt + thinkMs(B.style);
-    const done = B.me.hp <= 0 || B.opp.hp <= 0 || B.turn > MAX_TURNS;
+    B.last = { turn: B.turn, mine: out.a, theirs: out.b, picked: m, obeyed: out.aObeyed, log: out.log, fx: out.fx, revealAt, auto };
+    B.turn++; B.turnAt = revealAt + REVEAL_MS; B.oppLockAt = B.turnAt + (B.kind === 'ranked' ? thinkMs(B.style) : casualThink());
+    const done = B.me.hp <= 0 || B.opp.hp <= 0 || B.turn > (B.maxTurns || MAX_TURNS);
     if (done) {
       let win: boolean;
       if (B.me.hp <= 0 && B.opp.hp <= 0) win = out.dmgA >= out.dmgB; else if (B.opp.hp <= 0) win = true; else if (B.me.hp <= 0) win = false;
