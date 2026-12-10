@@ -70,4 +70,4 @@ export function findKeeper(lvl: number, avoid: number[] = [], now = Date.now(), 
   return b;
 }
 /** Human-feeling think time before an AI keeper locks in. */
-export const thinkMs = (style: Style, rng = Math.random) => Math.round((style === 'cautious' ? 5000 : style === 'aggressive' ? 2500 : 3500) + rng() * 7000);
+export const thinkMs = (style: Style, rng = Math.random) => Math.round((style === 'cautious' ? 2200 : style === 'aggressive' ? 1200 : 1700) + rng() * 3500);

@@ -20,27 +20,29 @@ let run: Run;
 export function initArena(r: Run) { run = r; setInterval(() => { tick().catch(e => console.error('[arena tick]', e.message)); }, 500).unref(); }
 
 /* ---------- views ---------- */
-const pub = (f: Fighter) => ({ name: f.name, sp: f.sp, stage: f.stage, branch: f.branch, lvl: f.lvl, hp: f.hp, max: f.max, en: f.en, cd: f.cd, elderUsed: f.elderUsed, slot: f.slot, hist: f.hist, burn: f.burn, poison: f.poison, root: f.root, stagger: f.stagger, stun: f.stun, lastDodge: f.lastDodge, genes: f.genes, wounds: f.wounds, rib: f.rib || [] });
-const moves = (f: Fighter) => (['quick', 'heavy', 'feint', 'guard', 'dodge', f.slot] as Move[]).map(m => ({ m, name: moveName(f, m), cost: cost(f, m), why: blocked(f, m) }));
+const pub = (f: Fighter) => ({ focus: f.focus || 0, name: f.name, sp: f.sp, stage: f.stage, branch: f.branch, lvl: f.lvl, hp: f.hp, max: f.max, en: f.en, cd: f.cd, elderUsed: f.elderUsed, slot: f.slot, hist: f.hist, burn: f.burn, poison: f.poison, root: f.root, stagger: f.stagger, stun: f.stun, lastDodge: f.lastDodge, genes: f.genes, wounds: f.wounds, rib: f.rib || [] });
+const moves = (f: Fighter) => (['quick', 'heavy', 'feint', 'guard', 'dodge', f.slot, 'finish'] as Move[]).map(m => ({ m, name: moveName(f, m), cost: cost(f, m), why: blocked(f, m) }));
+/** Turn fight effects (on side A or B) into 'me' / 'op' for the keeper on side i. */
+const relFx = (fx: any[] | undefined, i: number) => (fx || []).map(e => ({ ...e, on: (e.on === 'A') === (i === 0) ? 'me' : 'op' }));
 /** The same view shape for AI fights and live fights, so the client can't tell them apart. */
 export function aiView(B: any, now: number) {
   if (!B || B.live) return null;
   const last = B.last ? { ...B.last, revealIn: Math.max(0, (B.last.revealAt || 0) - now) } : null;
-  if (last) { delete last.revealAt; delete last.auto; }
+  if (last) { delete last.revealAt; delete last.auto; last.fx = relFx(last.fx, 0); }
   return {
     id: B.id, kind: B.kind, turn: B.turn, endsIn: B.over ? 0 : Math.max(0, B.turnAt + TURN_MS - now), startsIn: Math.max(0, B.turnAt - now),
     me: pub(B.me), opp: pub(B.opp), keeper: B.keeper ? { name: B.keeper.name, record: B.keeper.record } : null,
     oppLocked: !B.over && now >= (B.oppLockAt || 0), oppLockIn: B.over ? 0 : Math.max(0, (B.oppLockAt || 0) - now), meLocked: false, last, over: B.over, result: B.result || null, moves: B.over ? [] : moves(B.me),
-    region: B.region, rival: B.rival,
+    region: B.region, rival: B.rival, maxTurns: B.maxTurns || MAX_TURNS,
   };
 }
 function roomView(R: Room, uid: string, now: number) {
   const i = R.sides[0].uid === uid ? 0 : 1, me = R.sides[i], op = R.sides[1 - i];
-  const last = R.last ? { turn: R.last.turn, mine: R.last.played[i], theirs: R.last.played[1 - i], picked: R.last.picked[i], obeyed: R.last.obeyed[i], log: R.last.log, revealIn: 0 } : null;
+  const last = R.last ? { turn: R.last.turn, mine: R.last.played[i], theirs: R.last.played[1 - i], picked: R.last.picked[i], obeyed: R.last.obeyed[i], log: R.last.log, fx: relFx(R.last.fx, i), revealIn: 0 } : null;
   return {
     id: R.id, kind: R.kind, turn: R.turn, endsIn: R.over ? 0 : Math.max(0, R.turnAt + TURN_MS - now), startsIn: Math.max(0, R.turnAt - now),
     me: pub(me.f), opp: pub(op.f), keeper: { name: op.keeper, record: op.record },
-    oppLocked: !!op.pick, meLocked: !!me.pick, last, over: R.over ? 'pending' : null, result: null, moves: R.over ? [] : moves(me.f),
+    maxTurns: MAX_TURNS, oppLocked: !!op.pick, meLocked: !!me.pick, last, over: R.over ? 'pending' : null, result: null, moves: R.over ? [] : moves(me.f),
   };
 }
 export function fightView(uid: string, S: any, now: number) {
@@ -151,7 +153,7 @@ async function resolve(R: Room) {
   const pk = (s: Side, o: Side): Move => { if (s.pick) return s.pick; s.miss++; s.missTotal++; return s.miss >= 3 ? aiPick(s.f, o.f, 'cautious') : (legal(s.f).includes('guard') ? 'guard' : 'quick'); };
   const pa = pk(A, B), pb = pk(B, A);
   const out = resolveTurn(A.f, B.f, pa, pb);
-  R.last = { turn: R.turn, played: [out.a, out.b], picked: [pa, pb], obeyed: [out.aObeyed, out.bObeyed], log: out.log, dmg: [out.dmgA, out.dmgB] };
+  R.last = { turn: R.turn, played: [out.a, out.b], picked: [pa, pb], obeyed: [out.aObeyed, out.bObeyed], log: out.log, dmg: [out.dmgA, out.dmgB], fx: out.fx };
   A.pick = null; B.pick = null; R.turn++; R.turnAt = Date.now() + REVEAL_MS;
   if (A.f.hp <= 0 || B.f.hp <= 0 || R.turn > MAX_TURNS) await finish(R);
 }
