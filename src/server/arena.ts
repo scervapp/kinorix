@@ -170,13 +170,15 @@ async function finish(R: Room) {
   const [W, L] = aWins ? [A, B] : [B, A];
   const turns = R.turn - 1;
   // Disconnect protection: a keeper who was gone for at least half the fight, or who gave up, never loses the Kino.
-  const prot = R.kind === 'tourney' && (!!L.quit || L.missTotal * 2 >= Math.max(1, turns));
+  // Underdog protection: a Kino UNDERDOG_GAP or more levels below its opponent is knocked out of the tournament, never killed.
+  const underdog = R.kind === 'tourney' && !L.quit && W.f.lvl - L.f.lvl >= UNDERDOG_GAP;
+  const prot = R.kind === 'tourney' && (!!L.quit || L.missTotal * 2 >= Math.max(1, turns) || underdog);
   let loserDied = false, loserSaved = false;
   const lastFor = (s: Side) => { const i = s === A ? 0 : 1; return R.last ? { turn: R.last.turn, mine: R.last.played[i], theirs: R.last.played[1 - i], picked: R.last.picked[i], obeyed: R.last.obeyed[i], log: R.last.log, revealAt: 0 } : null; };
   for (const [s, o, win] of [[L, W, false], [W, L, true]] as [Side, Side, boolean][]) {
     await run(s.uid, g => {
       g.advance();
-      g.liveEnd(R.id, { win, me: s.f, opp: o.f, keeper: { name: o.keeper, record: o.record }, turns, quit: !!s.quit, protected: !win && prot, oppDied: win && loserDied, oppSaved: win && loserSaved });
+      g.liveEnd(R.id, { win, me: s.f, opp: o.f, keeper: { name: o.keeper, record: o.record }, turns, quit: !!s.quit, protected: !win && prot, underdog: !win && underdog, oppDied: win && loserDied, oppSaved: win && loserSaved });
       const B = g.S.battle;
       if (!win) { loserDied = B?.over === 'dead'; loserSaved = !!B?.charmSaved; if (s.quit && R.kind === 'tourney') g.S.tourneyBanUntil = Date.now() + 8 * 864e5; }
       if (B) { const l = lastFor(s); if (l) B.last = l; delete B.live; B.id = R.id; B.turnAt = Date.now(); }
@@ -195,3 +197,5 @@ async function tick() {
   for (const q of queue.values()) if (now - q.seen > 30000) queue.delete(q.uid);
 }
 export { COST };
+/** Level gap at which the lower Kino in a tournament death match can't die. */
+export const UNDERDOG_GAP = 8;

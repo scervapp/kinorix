@@ -90,16 +90,23 @@ async function tick() {
 }
 function buildBracket(T: Tourney) {
   const n = T.entries.length, size = 2 ** Math.ceil(Math.log2(Math.max(2, n)));
-  const order = T.entries.map((_, i) => i).sort(() => Math.random() - 0.5);
-  const slots: (number | null)[] = [...order, ...Array(size - n).fill(null)];
-  // Spread byes: pair a real entry with each empty slot rather than stacking empties together.
-  const firsts = slots.slice(0, size / 2), seconds = slots.slice(size / 2);
-  const r0: Match[] = firsts.map((a, i) => ({ a, b: seconds[i], w: null, st: 'wait', ready: [false, false] }));
+  const r0: Match[] = seedByLevel(T.entries.map(e => e.lvl), size).map(([a, b]) => ({ a, b, w: null, st: 'wait', ready: [false, false] }));
   T.rounds = [r0];
   for (let s = size / 4; s >= 1; s /= 2) T.rounds.push(Array.from({ length: s }, () => ({ a: null, b: null, w: null, st: 'wait', ready: [false, false] } as Match)));
   // Use the last round slots of the weekend so the final is always Sunday evening.
   const R = T.rounds.length; T.sched.rounds = T.sched.rounds.slice(T.sched.rounds.length - R);
   T.status = 'running';
+}
+/**
+ * First-round pairs for a bracket of `size`, so Kinos of similar level meet each other and neighbouring matches
+ * feed each other: sort by level (ties shuffled), the highest levels get the byes, the rest pair up with the next.
+ */
+export function seedByLevel(lvls: number[], size: number): [number | null, number | null][] {
+  const order = lvls.map((l, i) => [l, Math.random(), i]).sort((x, y) => y[0] - x[0] || x[1] - y[1]).map(x => x[2]);
+  const byes = size - lvls.length, pairs: [number | null, number | null][] = [];
+  let k = 0;
+  for (let m = 0; m < size / 2; m++) pairs.push(m < byes ? [order[k++], null] : [order[k++] ?? null, order[k++] ?? null]);
+  return pairs;
 }
 async function runRounds(T: Tourney, now: number) {
   let changed = false;

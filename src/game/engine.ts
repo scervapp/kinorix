@@ -518,7 +518,7 @@ export class Game {
       p.losses++; p.mood = clamp(p.mood - 8); this.addXp(p, 6, cap); S.coins += 2;
       p.wounds = Math.min(3, (p.wounds || 0) + 1); p.woundT = 0; p.koUntil = this.now + KO_MS;
       this.log(`${p.name} was knocked out by ${vs}${quit ? ' after you left the fight' : ''}. It took a wound and will sleep for about 4 hours.`);
-      txt = B.blood ? `${p.name} was knocked out, not killed, because your connection dropped for most of the fight. It is out of the tournament.` : `It took a wound and will wake in about 4 hours, or sooner with a wound salve or a wake-up.`;
+      txt = B.blood && B.underdog ? `${p.name} was knocked out, not killed: it was far below ${o.name}'s level, so underdog protection kept it alive. It is out of the tournament.` : B.blood ? `${p.name} was knocked out, not killed, because your connection dropped for most of the fight. It is out of the tournament.` : `It took a wound and will wake in about 4 hours, or sooner with a wound salve or a wake-up.`;
       this.ev('knockout', p, { by: vs, kind: B.kind });
     }
     B.result = txt; this.say(txt, 8000);
@@ -541,10 +541,10 @@ export class Game {
     const S = this.S, p = S.pet; if (!p) return;
     p.energy = Math.max(0, p.energy - 20); S.battle = { live: roomId, kind, blood: kind === 'tourney', petId: p.id, startedAt: this.now, keeper: { name: oppView.keeper }, opp: oppView.pet };
   }
-  liveEnd(roomId: string, r: { win: boolean; me: any; opp: any; keeper: any; turns: number; quit?: boolean; protected?: boolean; oppDied?: boolean; oppSaved?: boolean }) {
+  liveEnd(roomId: string, r: { win: boolean; me: any; opp: any; keeper: any; turns: number; quit?: boolean; protected?: boolean; underdog?: boolean; oppDied?: boolean; oppSaved?: boolean }) {
     const S = this.S, B = S.battle; if (!B || B.live !== roomId) return;
     const p = allPets(S).find(x => x.id === B.petId); if (!p) { S.battle = null; return; }
-    Object.assign(B, { me: r.me, opp: r.opp, keeper: r.keeper, turn: r.turns + 1, protected: !!r.protected, oppDied: !!r.oppDied, oppSaved: !!r.oppSaved });
+    Object.assign(B, { me: r.me, opp: r.opp, keeper: r.keeper, turn: r.turns + 1, protected: !!r.protected, underdog: !!r.underdog, oppDied: !!r.oppDied, oppSaved: !!r.oppSaved });
     this.fightEnd(p, r.win, B, r.quit);
   }
 
