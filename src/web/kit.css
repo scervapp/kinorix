@@ -221,9 +221,7 @@ details.fread,.fhelp{color:var(--muted)}
 .closeup .cu-x{background:rgba(11,13,16,.75);color:var(--ink);border:1px solid var(--line2)}
 .closeup .cu-pet img,.closeup .cu-pet video{border-radius:18px}
 
-/* honors */
-.bdg{background:rgba(255,178,63,.08);border-color:rgba(255,178,63,.3)}
-.bdg .ic{font-size:26px;line-height:0}
+/* honors: badge and ribbon art and styles live in honors.ts / honorArt.ts */
 
 @media(prefers-reduced-motion:reduce){.view.on,.stage-kino,.xprow .bar b::after,.lvlup::before,.lvlup div,.move.good,.move.finish,.tab svg,.toast{animation:none!important}}
 .btn:disabled,.btn.alt:disabled,.btn.risk:disabled{background:var(--raised);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line);opacity:.75;filter:none}
@@ -239,11 +237,7 @@ details.fread,.fhelp{color:var(--muted)}
 .screen.home::before{content:'';position:absolute;left:50%;bottom:6%;width:85%;height:46%;transform:translateX(-50%);border-radius:50%;pointer-events:none;z-index:1;mix-blend-mode:screen;opacity:.5;animation:aura 4.8s ease-in-out infinite;background:radial-gradient(closest-side,var(--aura,rgba(255,122,31,.45)),transparent)}
 .screen[data-el=moss]{--aura:rgba(79,209,139,.38)}.screen[data-el=pud]{--aura:rgba(86,200,245,.4)}.screen[data-el=air]{--aura:rgba(200,214,240,.32)}
 @keyframes aura{50%{opacity:.8;transform:translateX(-50%) scale(1.06)}}
-/* badges catch the light once when they appear */
-.bdg{position:relative;overflow:hidden}
-.bdg::after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(255,236,190,.35) 50%,transparent 65%);transform:translateX(-120%);animation:shine 1.4s ease-out .3s both}
-@keyframes shine{to{transform:translateX(120%)}}
-@media(prefers-reduced-motion:reduce){.screen.home::before,.bdg::after{animation:none}.fx-layer,.fx-coin{display:none}}
+@media(prefers-reduced-motion:reduce){.screen.home::before{animation:none}.fx-layer,.fx-coin{display:none}}
 .fx-clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;mix-blend-mode:screen;pointer-events:none;z-index:5}
 @media(prefers-reduced-motion:reduce){.fx-clip{display:none}}
 
