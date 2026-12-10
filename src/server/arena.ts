@@ -20,7 +20,7 @@ let run: Run;
 export function initArena(r: Run) { run = r; setInterval(() => { tick().catch(e => console.error('[arena tick]', e.message)); }, 500).unref(); }
 
 /* ---------- views ---------- */
-const pub = (f: Fighter) => ({ focus: f.focus || 0, name: f.name, sp: f.sp, stage: f.stage, branch: f.branch, lvl: f.lvl, hp: f.hp, max: f.max, en: f.en, cd: f.cd, elderUsed: f.elderUsed, slot: f.slot, hist: f.hist, burn: f.burn, poison: f.poison, root: f.root, stagger: f.stagger, stun: f.stun, lastDodge: f.lastDodge, genes: f.genes, wounds: f.wounds, rib: f.rib || [], trust: f.trust, bold: f.bold, resent: f.resent, hunger: f.hunger, grudge: f.grudge, home: f.home, turns: f.turns || 0, rattled: f.rattled || 0 });
+const pub = (f: Fighter) => ({ focus: f.focus || 0, name: f.name, sp: f.sp, stage: f.stage, branch: f.branch, lvl: f.lvl, hp: f.hp, max: f.max, en: f.en, cd: f.cd, elderUsed: f.elderUsed, slot: f.slot, hist: f.hist, burn: f.burn, poison: f.poison, root: f.root, stagger: f.stagger, stun: f.stun, lastDodge: f.lastDodge, genes: f.genes, wounds: f.wounds, rib: f.rib || [], trust: f.trust, bold: f.bold, resent: f.resent, hunger: f.hunger, grudge: f.grudge, home: f.home, turns: f.turns || 0, rattled: f.rattled || 0, off: f.off || 0, def: f.def || 0, agi: f.agi || 0, foc: f.foc || 0 });
 const moves = (f: Fighter) => (['quick', 'heavy', 'feint', 'guard', 'dodge', f.slot, 'finish'] as Move[]).map(m => ({ m, name: moveName(f, m), cost: cost(f, m), why: blocked(f, m) }));
 /** Turn fight effects (on side A or B) into 'me' / 'op' for the keeper on side i. */
 const relFx = (fx: any[] | undefined, i: number) => (fx || []).map(e => ({ ...e, on: (e.on === 'A') === (i === 0) ? 'me' : 'op' }));

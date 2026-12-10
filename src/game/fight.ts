@@ -3,6 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ROLE, POW, ELD, adv, powKey, clamp } from './data.js';
 import { topRibbons } from './honors.js';
+import { statsOf, statMult, blockSoak, slipChance, surgeChance } from './stats.js';
 
 export type Move = 'quick' | 'heavy' | 'feint' | 'guard' | 'dodge' | 'sig' | 'elder' | 'finish';
 export const MOVES: Move[] = ['quick', 'heavy', 'feint', 'guard', 'dodge', 'sig', 'elder', 'finish'];
@@ -26,6 +27,7 @@ export interface Fighter {
   genes?: any; hist: string[]; rib?: { id: string; n: number }[];
   /** Times this fight the Kino read the rival's move (capped at FOCUS_MAX); dm scales its damage (shorter spars). */
   focus?: number; dm?: number; counter?: boolean; turns?: number; rattled?: number;
+  off: number; def: number; agi: number; foc: number; nHit?: number; nBlock?: number; nDodge?: number;
 }
 
 /** Turn when sudden heat starts, and the damage multiplier on a given turn. */
@@ -44,7 +46,7 @@ export function makeFighter(p: any, o: { home?: boolean; grudge?: number; slot?:
     trust: p.trust ?? 50, bold: p.bold ?? 50, resent: p.resent || 0, hunger: p.hunger ?? 80, wounds,
     hp, max, en: EN_START, cd: 0, elderUsed: false, slot: o.slot || ((p.stage || 0) >= 2 ? 'elder' : 'sig'),
     burn: 0, poison: 0, regen: 0, thorns: 0, murk: false, stun: false, root: false, stagger: false, lastDodge: false, hitTaken: 0,
-    home: o.home, grudge: o.grudge, genes: p.genes, hist: [], rib: p.rib || topRibbons(p),
+    home: o.home, grudge: o.grudge, genes: p.genes, hist: [], rib: p.rib || topRibbons(p), ...statsOf(p), nHit: 0, nBlock: 0, nDodge: 0,
     focus: clamp((p.trust ?? 50) - 5 * (p.resent || 0)) >= BOND_FOCUS ? 1 : 0, // a deep bond starts the fight one charge into the finisher
   };
 }
@@ -175,7 +177,7 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
   const counter = (c: Fighter, t: Fighter) => {
     if (!c.counter || c.hp <= 0 || t.hp <= 0) return;
     t.rattled = 2; // shaken for its next pick: a little less likely to obey
-    const dm = Math.max(1, Math.round(base(c) * 0.6 * (c.dm || 1) * (0.9 + rng() * 0.2)));
+    const dm = Math.max(1, Math.round(base(c) * 0.6 * (c.dm || 1) * (1 + (c.agi || 0) / 150) * (0.9 + rng() * 0.2)));
     t.hp = Math.max(0, t.hp - dm); t.hitTaken++;
     if (t === A) dealt.B += dm; else dealt.A += dm;
     fx.push({ on: side(t), k: 'hit', n: dm }); log.push(`${c.name} counters for ${dm}!`);
@@ -184,21 +186,22 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
     const sd = stance.get(d)!, ra = ROLE[a.sp] || ({} as any), rd = ROLE[d.sp] || ({} as any);
     if (a.murk) { a.murk = false; if (rng() < 0.7) { log.push(`${a.name} misses in the murk.`); fx.push({ on: side(d), k: 'miss' }); return 0; } }
     if (sd.evade) { log.push(`${d.name} rides the wind out of reach.`); fx.push({ on: side(d), k: 'dodge' }); return 0; }
-    if (sd.dodge && !opts.noDodge && kind !== 'quick') { log.push(`${d.name} dodges ${a.name}'s ${moveName(a, kind).toLowerCase()}.`); fx.push({ on: side(d), k: 'dodge' }); counter(d, a); return 0; }
-    let dm = heat * base(a) * mult * (0.9 + rng() * 0.2) * (a.grudge || 1) * (ra.atk || 1) * (rd.def || 1) * (a.home ? 1.15 : 1) * (a.dm || 1);
+    if (sd.dodge && !opts.noDodge && kind !== 'quick') { log.push(`${d.name} dodges ${a.name}'s ${moveName(a, kind).toLowerCase()}.`); fx.push({ on: side(d), k: 'dodge' }); d.nDodge = (d.nDodge || 0) + 1; counter(d, a); return 0; }
+    if (!sd.guard && !sd.dodge && !opts.pierce && (d.agi || 0) > 0 && rng() < slipChance(d.agi)) { log.push(`${d.name} slips the hit. Agility!`); fx.push({ on: side(d), k: 'note', t: '💨 SLIPS!' }); d.nDodge = (d.nDodge || 0) + 1; return 0; }
+    let dm = heat * statMult(a.off || 0, d.def || 0) * base(a) * mult * (0.9 + rng() * 0.2) * (a.grudge || 1) * (ra.atk || 1) * (rd.def || 1) * (a.home ? 1.15 : 1) * (a.dm || 1);
     let tail = '', crit = false, sup = false;
     if (adv(a.sp, d.sp)) { dm *= 1.25; tail = ' Super effective!'; sup = true; } else if (adv(d.sp, a.sp)) dm *= 0.8;
     if (a.sp === 'ember' && d.hp < d.max / 2) dm *= 1.2;
     if (a.trust > 70 && rng() < 0.1) { dm *= 1.4; tail += ' Bond crit!'; crit = true; }
     if (sd.guard) {
-      if (kind === 'quick') { log.push(`${d.name} guards and blocks ${a.name}'s quick strike.`); fx.push({ on: side(d), k: 'block' }); counter(d, a); return 0; }
-      dm *= opts.pierce ? 0.75 : 0.5;
+      if (kind === 'quick') { log.push(`${d.name} guards and blocks ${a.name}'s quick strike.`); fx.push({ on: side(d), k: 'block' }); d.nBlock = (d.nBlock || 0) + 1; counter(d, a); return 0; }
+      dm *= opts.pierce ? 0.75 : 1 - blockSoak(a.off || 0, d.def || 0); d.nBlock = (d.nBlock || 0) + 1;
     }
     if (d.sp === 'pud' && !d.hitTaken) dm *= 0.6;
     if (sd.shield) dm *= 0.5;
     dm = Math.max(1, Math.round(dm));
     if (d.trust > 70 && d.hp - dm <= 0 && d.hp > d.max * 0.25 && rng() < 0.3) { dm = d.hp - 1; log.push(`${d.name} hangs on out of loyalty!`); fx.push({ on: side(d), k: 'note', t: '♥ HANGS ON!' }); }
-    d.hp = Math.max(0, d.hp - dm); d.hitTaken++;
+    d.hp = Math.max(0, d.hp - dm); d.hitTaken++; a.nHit = (a.nHit || 0) + 1;
     fx.push({ on: side(d), k: 'hit', n: dm, big: dm >= d.max * 0.15, crit, super: sup });
     if (d === A) dealt.B += dm; else dealt.A += dm;
     log.push(`${a.name}'s ${moveName(a, kind).toLowerCase()} hits ${d.name} for ${dm}.${sd.guard ? ' Guard softens it.' : ''}${tail}`);
@@ -276,7 +279,9 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
   // Winning the turn (picking the move that beats theirs, or dealing more damage) charges the finisher.
   for (const [f, m, om, mine, theirs] of [[A, ma, mb, dealt.A, dealt.B], [Bf, mb, ma, dealt.B, dealt.A]] as [Fighter, Played, Played, number, number][]) {
     if (m !== 'finish' && (f.focus || 0) < FOCUS_MAX && f.hp > 0 && (beats(m, om) || mine > theirs)) {
-      f.focus = (f.focus || 0) + 1; fx.push({ on: side(f), k: 'read', n: f.focus });
+      f.focus = (f.focus || 0) + 1;
+      if (f.focus < FOCUS_MAX && (f.foc || 0) > 0 && rng() < surgeChance(f.foc)) { f.focus++; log.push(`${f.name}'s focus surges!`); fx.push({ on: side(f), k: 'note', t: '✨ FOCUS SURGE' }); }
+      fx.push({ on: side(f), k: 'read', n: f.focus });
       log.push(f.focus >= FOCUS_MAX ? `${f.name}'s finisher is ready!` : `${f.name} wins the turn. Finisher ${f.focus}/${FOCUS_MAX}.`);
     }
   }
