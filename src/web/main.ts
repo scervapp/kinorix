@@ -8,6 +8,7 @@ import { closeupRibbons, rackSvg, fightRibbons, badgeShelf, newHonors } from './
 import { audio } from './audio';
 import { ic, iconize } from './icons';
 import * as fx from './fx';
+import { bubbleHtml } from './bubble';
 import { STATS, STAT_NAME, STAT_ICON, STAT_DESC, statsOf, budget, total, shown, statMult } from '../game/stats';
 
 const $ = id => document.getElementById(id);
@@ -94,12 +95,13 @@ const NEEDS = [
   ['mood', 20, ['Are you still there?', '*sighs and looks at you*', 'Play with me? Just for a bit?']],
 ];
 let lastNeed = 0;
+const NEED_EM = { thirst: 'water', hunger: 'feed', health: 'heal', clean: 'clean', mood: 'sad' };
 /** Between taps, a Kino that needs something says so, so the meters feel like a creature asking, not numbers. */
 function askForNeeds() {
   const p = S && S.pet; if (!p || p.status !== 'alive' || B() || TAB !== 'home' || Date.now() < bubbleT + 6000 || Date.now() - lastNeed < 40000) return;
   if (p.koUntil > now() || inDen(S, now())) return;
   const hit = NEEDS.find(([k, lim]) => p[k] < lim); if (!hit) return;
-  lastNeed = Date.now(); say(hit[2][(Math.random() * hit[2].length) | 0], 5000); audio.action('need', S);
+  lastNeed = Date.now(); say(hit[2][(Math.random() * hit[2].length) | 0], 5000, NEED_EM[hit[0]]); audio.action('need', S);
 }
 /** Compact stat strip: icon and value for each stat, then points used of the level's budget. */
 function statRow(p) { const st = statsOf(p); return STATS.map(k => `<span title="${esc(STAT_NAME[k] + ': ' + STAT_DESC[k])}">${STAT_ICON[k]} ${shown(st[k])}</span>`).join('') + `<small title="Stat points used of this level's budget. 3 more every level.">${shown(total(p))}/${budget(p)} pts</small>`; }
@@ -341,7 +343,8 @@ setInterval(() => {
 const B = () => FIGHT;
 const PC = () => (S.pet ? S.pet.chat || [] : []);
 const gst = p => ({ mood: p.mood, energy: p.koUntil > now() ? 0 : p.energy, clean: p.clean, health: p.health, g: expr(p.genes, p.lvl), wounds: p.wounds, scars: (p.wins || 0) >= 5 ? Math.min(4, 1 + Math.floor((p.wins + (p.losses || 0)) / 20)) : 0 });
-function say(t, ms = 4000) { bubbleTxt = t; bubbleT = Date.now() + ms; const b = $('bubble'); if (b) { b.textContent = t; b.classList.add('on'); } }
+let bubbleEm = '';
+function say(t, ms = 4000, em = '') { bubbleTxt = t; bubbleEm = em; bubbleT = Date.now() + ms; const b = $('bubble'); if (b) { b.innerHTML = bubbleHtml(t, S && S.pet, em); if (b.querySelector('.kb-babble') && !localStorage.getItem('kinorix-babble-tip')) { localStorage.setItem('kinorix-babble-tip', '1'); setTimeout(() => toast(`${S.pet.name} speaks in Kino sounds for now. Grow your bond and you'll start to understand its words.`), 1200); } b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); } }
 
 function renderScreen() {
   const p = S.pet, el = $('screen'), b = B(); let key, html;
@@ -375,7 +378,7 @@ function renderScreen() {
   // Mood of the arena: the tournament is darker with a spotlight, sudden heat glows red, and a fallen Kino drains the color.
   el.classList.toggle('tourney', !!b && b.kind === 'tourney'); el.classList.toggle('heat', !!b && !b.over && (b.turn || 0) >= 6);
   el.classList.toggle('fallen', !!b && b.over === 'dead');
-  if (key !== sceneKey) { sceneKey = key; const keep = grab3D(el); el.innerHTML = html + '<div class="bubble" id="bubble"></div>'; reuse3D(keep, el); upgrade3D(el); if (Date.now() < bubbleT) { $('bubble').classList.add('on'); $('bubble').textContent = bubbleTxt; } showLvlUp(); }
+  if (key !== sceneKey) { sceneKey = key; const keep = grab3D(el); el.innerHTML = html + '<div class="bubble" id="bubble"></div>'; reuse3D(keep, el); upgrade3D(el); if (Date.now() < bubbleT) { $('bubble').classList.add('on'); $('bubble').innerHTML = bubbleHtml(bubbleTxt, S && S.pet, bubbleEm); } showLvlUp(); }
 }
 
 const ICONS = [
