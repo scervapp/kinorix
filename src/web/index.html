@@ -220,22 +220,18 @@ p.note.fread{margin:4px 0 0;font-size:12px;color:#f2eaf6;opacity:1}
 .duel-me.dash{animation:dashR var(--cd,1.1s) ease-in-out both}.duel-op.dash2{animation:dashL var(--cd,1.1s) ease-in-out both}
 @keyframes dashR{0%{transform:none;opacity:1}22%{transform:translateX(34%) scale(.92);opacity:1}30%,82%{transform:translateX(30%) scale(.85);opacity:0}100%{transform:none;opacity:1}}
 @keyframes dashL{0%{transform:scaleX(-1);opacity:1}22%{transform:scaleX(-1) translateX(34%) scale(.92);opacity:1}30%,82%{transform:scaleX(-1) translateX(30%) scale(.85);opacity:0}100%{transform:scaleX(-1);opacity:1}}
-.brawl{position:absolute;left:50%;top:66%;width:0;height:0;z-index:3;pointer-events:none;animation:brawlshake .08s steps(2) 0s 13}
-.brawl .puff{position:absolute;left:0;top:0;width:110px;height:92px;margin:-46px 0 0 -55px;border-radius:50%;background:radial-gradient(circle at 38% 30%,#fff3dc 0,#e9d8b8 22%,color-mix(in srgb,var(--c) 42%,#c9b291) 50%,color-mix(in srgb,var(--c) 35%,#6a5038) 100%);box-shadow:inset -8px -10px 0 rgba(60,40,20,.35),0 0 0 3px #3a2616;opacity:0;animation:puff var(--d) cubic-bezier(.2,.9,.3,1) both,wobble .16s ease-in-out infinite alternate}
-@keyframes puff{0%{opacity:0;transform:translate(0,0) scale(.1)}16%{opacity:1;transform:translate(var(--x),var(--y)) scale(var(--s))}82%{opacity:1;transform:translate(calc(var(--x)*1.1),var(--y)) scale(calc(var(--s)*1.08))}100%{opacity:0;transform:translate(calc(var(--x)*2.4),calc(var(--y)*1.8 - 20px)) scale(calc(var(--s)*1.6))}}
-@keyframes wobble{to{scale:1.06 .95}}
-.brawl em{position:absolute;left:0;top:-10px;width:9px;height:9px;border-radius:50%;background:#a88a64;box-shadow:0 0 0 2px #3a2616;opacity:0;animation:speck .38s ease-out both;z-index:2}
-@keyframes speck{0%{opacity:0;transform:translate(0,0) scale(.5)}20%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) scale(1.1)}}
-@keyframes brawlshake{50%{translate:4px -3px}}
-.brawl s{position:absolute;left:0;top:-20px;width:80px;height:5px;border-radius:5px;background:#fff;box-shadow:0 0 8px #fff;transform-origin:0 50%;rotate:var(--r);opacity:0;animation:streak .2s ease-out both;z-index:1}
-@keyframes streak{0%{opacity:0;transform:translateX(30px) scaleX(.2)}40%{opacity:1}100%{opacity:0;transform:translateX(110px) scaleX(1)}}
-.brawl u{position:absolute;left:var(--x);top:var(--y);width:22px;height:22px;margin:-11px;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);opacity:0;animation:star .45s ease-out both;z-index:2}
-@keyframes star{0%{opacity:0;transform:scale(.2) rotate(0)}30%{opacity:1;transform:scale(1.3) rotate(90deg)}100%{opacity:0;transform:scale(.8) rotate(240deg) translateY(-20px)}}
-.brawl .bw{position:absolute;left:var(--x);top:var(--y);translate:-50% -50%;font:800 32px Oxanium,Fredoka,sans-serif;letter-spacing:.08em;color:#ffd48a;-webkit-text-stroke:1.5px #4a1a00;text-shadow:0 3px 0 #4a1a00,0 0 16px rgba(255,140,40,.85);opacity:0;rotate:var(--r);animation:bw .42s cubic-bezier(.2,1.6,.4,1) both;white-space:nowrap;z-index:3}
+.clash{position:absolute;inset:0;z-index:3;pointer-events:none;mix-blend-mode:screen;animation:clashin var(--d) ease-out both}
+.clash video{position:absolute;top:50%;bottom:auto;left:50%;width:120%;height:auto;aspect-ratio:16/9;translate:-50% -46%;mix-blend-mode:screen;-webkit-mask-image:none;mask-image:none;max-height:none;object-fit:cover;filter:contrast(1.15) brightness(1.1)}
+.clash video.cl{left:38%;width:105%}.clash video.cr{left:62%;width:105%;scale:-1 1}
+@keyframes clashin{0%{opacity:0;transform:scale(.55)}14%{opacity:1;transform:scale(1)}82%{opacity:1;transform:scale(1.04)}100%{opacity:0;transform:scale(1.12)}}
+.cflash{position:absolute;inset:0;background:radial-gradient(circle at 50% 58%,#fff 0,rgba(255,240,210,.7) 22%,transparent 60%);mix-blend-mode:screen;opacity:0;animation:cflash .35s ease-out calc(var(--d) - .12s) both}
+@keyframes cflash{0%{opacity:0}25%{opacity:1}100%{opacity:0}}
+#screen:has(.clash) .duel{animation:clashshake .07s steps(2) 0s 15}
+@keyframes clashshake{50%{translate:2px -2px}}
+@media (prefers-reduced-motion: reduce){.clash{display:none}}
 .hpn{display:inline-grid}.hpn>*{grid-area:1/1;text-decoration:none;font:inherit}.hpn s{animation:hpold 0s linear both}.hpn b{visibility:hidden;animation:hpnew 0s linear both}
 @keyframes hpold{to{visibility:hidden}}@keyframes hpnew{to{visibility:visible}}
 @keyframes bw{0%{opacity:0;transform:scale(.2)}35%{opacity:1;transform:scale(1.25)}70%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.05)}}
-@media (prefers-reduced-motion: reduce){.brawl{display:none}}
 @keyframes hopR{50%{transform:translate(-14%,-10%)}}@keyframes hopL{50%{transform:scaleX(-1) translate(-14%,-10%)}}
 .vsban{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);display:flex;gap:8px;align-items:center;white-space:nowrap;font:700 15px Fredoka,sans-serif;color:#fff;text-shadow:0 2px 6px #000;animation:ban 2.4s ease-out both;z-index:3}
 .vsban span{background:rgba(0,0,0,.55);padding:4px 10px;border-radius:10px}.vsban em{font-style:normal;color:var(--sun);font-size:18px}

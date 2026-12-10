@@ -280,7 +280,7 @@ let TAB = localStorage.getItem('kinorix-tab') || 'home';
 let FIGHT = null, QUEUE = null, TOUR = null, TENTER = false, TLAST = 0;
 const FT = { id: null, shownTurn: 0, waitUntil: 0, revealUntil: 0, reveal: null, prev: null, deadline: 0, start: 0, oppLockAt: null, locked: null, lastPoll: 0, polling: false };
 const MOVE_TIP = { finish: 'Unstoppable: can\'t be dodged, pierces guard.', quick: 'Fast light hit. Beats Dodge, blocked by Guard.', heavy: 'Big hit that lands last. Beats Quick and Feint, dodged by Dodge.', feint: 'Breaks a Guard and staggers. Loses to Quick and Dodge.', guard: 'Blocks Quick, halves Heavy, +1 energy. Broken by Feint.', dodge: 'Avoids Heavy and Feint. Caught by Quick. Not twice in a row.' };
-/** Cartoon brawl cloud (Karl's pick): on a turn where someone attacks, both Kinos vanish into one dust cloud
+/** Clash (Karl's pick, after the cartoon cloud was too cartoony): on a turn where someone attacks, both Kinos vanish into one elemental VFX clash
  *  for CLOUD_S seconds, then it clears to the result. Finishers skip it so they keep their hero moment. */
 const CLOUD_S = 1.1;
 const cloudOf = L => !!L && (ATTACKS.includes(L.mine) || ATTACKS.includes(L.theirs)) && L.mine !== 'finish' && L.theirs !== 'finish' && !matchMedia('(prefers-reduced-motion: reduce)').matches ? CLOUD_S : 0;
@@ -296,6 +296,7 @@ function setFight(v) {
   FT.deadline = t + (v.endsIn || 0) + (v.startsIn || 0) * 0; FT.start = t + (v.startsIn || 0);
   FT.oppLockAt = v.oppLockIn != null ? t + v.oppLockIn : null;
   if (v.meLocked && !FT.locked) FT.locked = { turn: v.turn, m: '?' };
+  warmClash(v.me?.sp, v.opp?.sp);
   FIGHT = v;
 }
 const phase = () => { const t = Date.now(); if (!FIGHT) return 'none'; if (t < FT.waitUntil) return 'wait'; if (t < FT.revealUntil) return 'reveal'; if (FIGHT.over) return 'over'; if (FT.locked) return 'wait'; return 'pick'; };
@@ -493,19 +494,14 @@ function burst(sp, side, delay) {
   const [a, b] = EL_FX[sp] || EL_FX.air;
   return `<span class="burst ${side}" style="animation-delay:${delay}s">${Array.from({ length: 14 }, (_, i) => { const ang = (i / 14) * 6.283, r = 40 + (i % 3) * 22; return `<i style="--x:${Math.round(Math.cos(ang) * r)}px;--y:${Math.round(Math.sin(ang) * r * 0.7)}px;background:${i % 2 ? a : b};animation-delay:${delay}s"></i>`; }).join('')}</span>`;
 }
-/** The brawl cloud: dust puffs tinted by both Kinos' elements, impact words and streaks, all CSS, ~1s. */
-const BRAWL_WORDS = ['POW', 'WHAM', 'BAM', 'THWACK', 'KRAK', 'SMASH', 'BOOM'];
+/** The clash: a pre-rendered Flow VFX clip per element (fire, water, nature, storm on black), screen-blended over
+ *  the arena so only the glowing smoke, flames, spray and sparks show. Two different elements mix side by side. */
+const CLASH = sp => `/art/fx/clash-${sp}.mp4`;
+const warmed = new Set();
+function warmClash(...sps) { for (const sp of sps) if (sp && !warmed.has(sp)) { warmed.add(sp); fetch(CLASH(sp)).catch(() => warmed.delete(sp)); } }
 function brawl(spA, spB, dur) {
-  const [a1, a2] = EL_FX[spA] || EL_FX.air, [b1, b2] = EL_FX[spB] || EL_FX.air, pick = () => BRAWL_WORDS[Math.floor(Math.random() * BRAWL_WORDS.length)];
-  // dusty body with a warm/cool tint from each side's element, ringed in a lumpy outline like a cartoon scrap
-  const puffs = Array.from({ length: 16 }, (_, i) => { const ang = (i / 16) * 6.283 + (i % 2) * 0.3, r = i < 5 ? 8 : 30 + (i % 3) * 16, side = Math.cos(ang) < 0 ? a1 : b1;
-    const br = [45 + (i * 13) % 15, 55 - (i * 7) % 12, 50 + (i * 5) % 10, 48 - (i * 11) % 9].map(v => v + '%').join(' ');
-    return `<i class="puff" style="border-radius:${br};--x:${Math.round(Math.cos(ang) * r * 1.6)}px;--y:${Math.round(Math.sin(ang) * r * 0.8 - 6)}px;--s:${(0.75 + ((i * 7) % 5) * 0.12).toFixed(2)};--c:${side};animation-delay:${(i * 0.018).toFixed(3)}s,0s"></i>`; }).join('');
-  const words = [0.28, 0.55, 0.82].map((t, i) => `<b class="bw" style="--x:${[-38, 34, -4][i]}px;--y:${[-62, -40, -84][i]}px;--r:${[-12, 9, -4][i]}deg;animation-delay:${t}s">${pick()}</b>`).join('');
-  const stars = Array.from({ length: 5 }, (_, i) => `<u style="--x:${[-90, 80, -50, 100, 10][i]}px;--y:${[-50, -70, 20, 10, -100][i]}px;animation-delay:${(0.15 + i * 0.16).toFixed(2)}s;background:${i % 2 ? a2 : b2}"></u>`).join('');
-  const specks = Array.from({ length: 10 }, (_, i) => { const ang = i * 0.63 + 0.2; return `<em style="--x:${Math.round(Math.cos(ang) * 150)}px;--y:${Math.round(Math.sin(ang) * 70 - 20)}px;animation-delay:${(0.1 + (i % 5) * 0.17).toFixed(2)}s"></em>`; }).join('');
-  const streaks = Array.from({ length: 8 }, (_, i) => `<s style="--r:${i * 45 + 20}deg;animation-delay:${(0.15 + i * 0.1).toFixed(2)}s"></s>`).join('');
-  return `<div class="brawl" style="--d:${dur}s">${streaks}${puffs}${specks}${stars}${words}</div>`;
+  const off = () => (0.4 + Math.random() * 2.2).toFixed(2), v = (sp, cls) => `<video class="${cls}" src="${CLASH(sp)}#t=${off()}" autoplay muted playsinline preload="auto"></video>`;
+  return `<div class="clash" style="--d:${dur}s">${spA === spB ? v(spA, 'c1') : v(spA, 'cl') + v(spB, 'cr')}<i class="cflash"></i></div>`;
 }
 /** The move-vs-move banner, lunges, hit numbers and bursts for one turn's reveal. */
 function revealFx(b, p) {

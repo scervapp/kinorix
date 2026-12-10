@@ -100,12 +100,13 @@ const SFX = {
     buzz([40, 80, 80]);
   },
   tick: last => { tone(T(), last ? 1760 : 1320, 0.05, { type: 'square', vol: last ? 0.05 : 0.03, filter: 4000 }); if (last) buzz(10); },
-  // cartoon brawl cloud: a dusty rumble with scuffles, thumps and squeaks bouncing left and right
+  // elemental clash: a roaring rumble with impacts bouncing left and right, then a boom as it clears
   brawl: (d = 1.1) => {
-    const t = T(); noise(t, d, { type: 'lowpass', f: 700, q: 0.7, vol: 0.16, a: 0.08 });
+    const t = T(); noise(t, d, { type: 'lowpass', f: 500, q: 0.7, vol: 0.22, a: 0.06, wet: 0.2 });
     for (let i = 0; i < 9; i++) { const at = t + 0.05 + (i / 9) * (d - 0.15) + rnd(0, 0.05), pan = rnd(-0.6, 0.6);
       if (i % 3 === 0) tone(at, [rnd(150, 210), 55], 0.16, { vol: 0.35, pan }); else noise(at, 0.09, { f: rnd(900, 2200), q: 1.2, vol: 0.22, pan });
-      if (i % 4 === 2) tone(at + 0.03, [rnd(900, 1300), rnd(1800, 2400)], 0.07, { type: 'triangle', vol: 0.05, pan }); }
+    }
+    noise(t + d - 0.12, 0.5, { f: 1200, f2: 180, q: 0.6, vol: 0.32, wet: 0.3 }); tone(t + d - 0.12, [120, 38], 0.5, { vol: 0.45 });
     buzz([20, 60, 25, 60, 30, 60, 20]);
   },
   whoosh: (pan = 0) => noise(T(), 0.22, { f: 500, f2: 2800, q: 1.2, vol: 0.14, pan }),
