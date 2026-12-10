@@ -1,0 +1,255 @@
+{
+ "sfx": {
+  "beat": [
+   "sfx/beat-1.m4a"
+  ],
+  "bell": [
+   "sfx/bell-1.m4a"
+  ],
+  "block": [
+   "sfx/block-1.m4a",
+   "sfx/block-2.m4a"
+  ],
+  "burn": [
+   "sfx/burn-1.m4a"
+  ],
+  "buy": [
+   "sfx/buy-1.m4a"
+  ],
+  "clean": [
+   "sfx/clean-1.m4a"
+  ],
+  "coin": [
+   "sfx/coin-1.m4a",
+   "sfx/coin-2.m4a"
+  ],
+  "counter": [
+   "sfx/counter-1.m4a",
+   "sfx/counter-2.m4a"
+  ],
+  "counterBig": [
+   "sfx/counterBig-1.m4a"
+  ],
+  "dodge": [
+   "sfx/dodge-1.m4a",
+   "sfx/dodge-2.m4a"
+  ],
+  "elder-air": [
+   "sfx/elder-air-1.m4a"
+  ],
+  "elder-ember": [
+   "sfx/elder-ember-1.m4a"
+  ],
+  "elder-moss": [
+   "sfx/elder-moss-1.m4a"
+  ],
+  "elder-pud": [
+   "sfx/elder-pud-1.m4a"
+  ],
+  "error": [
+   "sfx/error-1.m4a"
+  ],
+  "evolve": [
+   "sfx/evolve-1.m4a"
+  ],
+  "feed": [
+   "sfx/feed-1.m4a",
+   "sfx/feed-2.m4a"
+  ],
+  "fightStart": [
+   "sfx/fightStart-1.m4a"
+  ],
+  "forage": [
+   "sfx/forage-1.m4a"
+  ],
+  "hatch": [
+   "sfx/hatch-1.m4a"
+  ],
+  "heal": [
+   "sfx/heal-1.m4a"
+  ],
+  "heart": [
+   "sfx/heart-1.m4a"
+  ],
+  "hit": [
+   "sfx/hit-1.m4a",
+   "sfx/hit-2.m4a",
+   "sfx/hit-3.m4a"
+  ],
+  "hitBig": [
+   "sfx/hitBig-1.m4a",
+   "sfx/hitBig-2.m4a"
+  ],
+  "ko": [
+   "sfx/ko-1.m4a"
+  ],
+  "legend": [
+   "sfx/legend-1.m4a"
+  ],
+  "levelup": [
+   "sfx/levelup-1.m4a"
+  ],
+  "lock": [
+   "sfx/lock-1.m4a"
+  ],
+  "lose": [
+   "sfx/lose-1.m4a"
+  ],
+  "play": [
+   "sfx/play-1.m4a"
+  ],
+  "poison": [
+   "sfx/poison-1.m4a"
+  ],
+  "ranAway": [
+   "sfx/ranAway-1.m4a"
+  ],
+  "shatter": [
+   "sfx/shatter-1.m4a"
+  ],
+  "sig-air": [
+   "sfx/sig-air-1.m4a"
+  ],
+  "sig-ember": [
+   "sfx/sig-ember-1.m4a"
+  ],
+  "sig-moss": [
+   "sfx/sig-moss-1.m4a"
+  ],
+  "sig-pud": [
+   "sfx/sig-pud-1.m4a"
+  ],
+  "splash": [
+   "sfx/splash-1.m4a"
+  ],
+  "tap": [
+   "sfx/tap-1.m4a",
+   "sfx/tap-2.m4a"
+  ],
+  "tick": [
+   "sfx/tick-1.m4a"
+  ],
+  "tickLast": [
+   "sfx/tickLast-1.m4a"
+  ],
+  "train": [
+   "sfx/train-1.m4a",
+   "sfx/train-2.m4a"
+  ],
+  "water": [
+   "sfx/water-1.m4a"
+  ],
+  "whoosh": [
+   "sfx/whoosh-1.m4a",
+   "sfx/whoosh-2.m4a",
+   "sfx/whoosh-3.m4a"
+  ],
+  "win": [
+   "sfx/win-1.m4a"
+  ],
+  "zap": [
+   "sfx/zap-1.m4a"
+  ]
+ },
+ "voice": {
+  "air": {
+   "chat": [
+    "voice/air-chat-1.m4a",
+    "voice/air-chat-2.m4a",
+    "voice/air-chat-3.m4a"
+   ],
+   "grr": [
+    "voice/air-grr-1.m4a",
+    "voice/air-grr-2.m4a"
+   ],
+   "happy": [
+    "voice/air-happy-1.m4a",
+    "voice/air-happy-2.m4a"
+   ],
+   "hurt": [
+    "voice/air-hurt-1.m4a",
+    "voice/air-hurt-2.m4a"
+   ],
+   "sad": [
+    "voice/air-sad-1.m4a",
+    "voice/air-sad-2.m4a"
+   ]
+  },
+  "ember": {
+   "chat": [
+    "voice/ember-chat-1.m4a",
+    "voice/ember-chat-2.m4a",
+    "voice/ember-chat-3.m4a"
+   ],
+   "grr": [
+    "voice/ember-grr-1.m4a",
+    "voice/ember-grr-2.m4a"
+   ],
+   "happy": [
+    "voice/ember-happy-1.m4a",
+    "voice/ember-happy-2.m4a"
+   ],
+   "hurt": [
+    "voice/ember-hurt-1.m4a",
+    "voice/ember-hurt-2.m4a"
+   ],
+   "sad": [
+    "voice/ember-sad-1.m4a",
+    "voice/ember-sad-2.m4a"
+   ]
+  },
+  "moss": {
+   "chat": [
+    "voice/moss-chat-1.m4a",
+    "voice/moss-chat-2.m4a",
+    "voice/moss-chat-3.m4a"
+   ],
+   "grr": [
+    "voice/moss-grr-1.m4a",
+    "voice/moss-grr-2.m4a"
+   ],
+   "happy": [
+    "voice/moss-happy-1.m4a",
+    "voice/moss-happy-2.m4a"
+   ],
+   "hurt": [
+    "voice/moss-hurt-1.m4a",
+    "voice/moss-hurt-2.m4a"
+   ],
+   "sad": [
+    "voice/moss-sad-1.m4a",
+    "voice/moss-sad-2.m4a"
+   ]
+  },
+  "pud": {
+   "chat": [
+    "voice/pud-chat-1.m4a",
+    "voice/pud-chat-2.m4a",
+    "voice/pud-chat-3.m4a"
+   ],
+   "grr": [
+    "voice/pud-grr-1.m4a",
+    "voice/pud-grr-2.m4a"
+   ],
+   "happy": [
+    "voice/pud-happy-1.m4a",
+    "voice/pud-happy-2.m4a"
+   ],
+   "hurt": [
+    "voice/pud-hurt-1.m4a",
+    "voice/pud-hurt-2.m4a"
+   ],
+   "sad": [
+    "voice/pud-sad-1.m4a",
+    "voice/pud-sad-2.m4a"
+   ]
+  }
+ },
+ "music": {
+  "home": "music/home.m4a",
+  "battle": "music/battle.m4a",
+  "tourney": "music/tourney.m4a",
+  "grave": "music/grave.m4a"
+ },
+ "heat": "music/heat.m4a"
+}
