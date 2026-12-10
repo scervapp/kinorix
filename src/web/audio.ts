@@ -100,6 +100,14 @@ const SFX = {
     buzz([40, 80, 80]);
   },
   tick: last => { tone(T(), last ? 1760 : 1320, 0.05, { type: 'square', vol: last ? 0.05 : 0.03, filter: 4000 }); if (last) buzz(10); },
+  // cartoon brawl cloud: a dusty rumble with scuffles, thumps and squeaks bouncing left and right
+  brawl: (d = 1.1) => {
+    const t = T(); noise(t, d, { type: 'lowpass', f: 700, q: 0.7, vol: 0.16, a: 0.08 });
+    for (let i = 0; i < 9; i++) { const at = t + 0.05 + (i / 9) * (d - 0.15) + rnd(0, 0.05), pan = rnd(-0.6, 0.6);
+      if (i % 3 === 0) tone(at, [rnd(150, 210), 55], 0.16, { vol: 0.35, pan }); else noise(at, 0.09, { f: rnd(900, 2200), q: 1.2, vol: 0.22, pan });
+      if (i % 4 === 2) tone(at + 0.03, [rnd(900, 1300), rnd(1800, 2400)], 0.07, { type: 'triangle', vol: 0.05, pan }); }
+    buzz([20, 60, 25, 60, 30, 60, 20]);
+  },
   whoosh: (pan = 0) => noise(T(), 0.22, { f: 500, f2: 2800, q: 1.2, vol: 0.14, pan }),
   hit: (pan, big, mine) => { const t = T(); noise(t, big ? 0.2 : 0.1, { f: big ? 900 : 1500, q: 0.8, vol: big ? 0.45 : 0.3, pan }); tone(t, [big ? 160 : 220, 50], big ? 0.28 : 0.14, { vol: big ? 0.5 : 0.32, pan }); if (big) tone(t, [90, 35], 0.4, { vol: 0.3, pan }); if (mine) buzz(big ? [50, 30, 40] : 25); },
   dodge: pan => { noise(T(), 0.26, { f: 3500, f2: 900, q: 1.2, vol: 0.25, pan }); tone(T(0.05), [900, 1600], 0.12, { vol: 0.04, pan }); },
@@ -319,14 +327,14 @@ export const audio = {
     (map[k] || SFX.tap)();
   },
   // Fight updates from setFight(): start, each revealed turn, and the result.
-  fight(v, revealIn = 0) {
+  fight(v, revealIn = 0, cloud = 0) {
     music.heat = !!v && !v.over && (v.turn || 0) >= 6;
     if (!v) { fightSeen = { id: null, turn: 0, over: null }; return; }
     if (v.id !== fightSeen.id) { const fresh = !v.over; fightSeen = { id: v.id, turn: v.last?.turn || 0, over: v.over || null }; if (fresh && ready()) SFX.fightStart(v.kind); return; }
-    if (v.last && v.last.turn > fightSeen.turn) { fightSeen.turn = v.last.turn; const L = v.last; setTimeout(() => playTurn(L, v.me, v.opp), revealIn); }
+    if (v.last && v.last.turn > fightSeen.turn) { fightSeen.turn = v.last.turn; const L = v.last; if (cloud) setTimeout(() => { if (ready()) SFX.brawl(cloud / 1000); }, revealIn); setTimeout(() => playTurn(L, v.me, v.opp), revealIn + cloud); }
     if (v.over && v.over !== 'pending' && v.over !== fightSeen.over) {
       fightSeen.over = v.over; const me = v.me;
-      setTimeout(() => { if (!ready()) return; if (v.over === 'win') { SFX.win(); setTimeout(() => voice(me.sp, me.stage, 'happy'), 1200); } else if (v.over === 'dead') { SFX.lose(); setTimeout(() => bell(T(), 40, 0.6), 1200); } else { SFX.lose(); setTimeout(() => voice(me.sp, me.stage, 'sad'), 1300); } }, revealIn + 2300);
+      setTimeout(() => { if (!ready()) return; if (v.over === 'win') { SFX.win(); setTimeout(() => voice(me.sp, me.stage, 'happy'), 1200); } else if (v.over === 'dead') { SFX.lose(); setTimeout(() => bell(T(), 40, 0.6), 1200); } else { SFX.lose(); setTimeout(() => voice(me.sp, me.stage, 'sad'), 1300); } }, revealIn + cloud + 2300);
     }
   },
   lock() { if (ready()) SFX.lock(); },

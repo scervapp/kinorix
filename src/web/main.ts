@@ -280,14 +280,18 @@ let TAB = localStorage.getItem('kinorix-tab') || 'home';
 let FIGHT = null, QUEUE = null, TOUR = null, TENTER = false, TLAST = 0;
 const FT = { id: null, shownTurn: 0, waitUntil: 0, revealUntil: 0, reveal: null, prev: null, deadline: 0, start: 0, oppLockAt: null, locked: null, lastPoll: 0, polling: false };
 const MOVE_TIP = { finish: 'Unstoppable: can\'t be dodged, pierces guard.', quick: 'Fast light hit. Beats Dodge, blocked by Guard.', heavy: 'Big hit that lands last. Beats Quick and Feint, dodged by Dodge.', feint: 'Breaks a Guard and staggers. Loses to Quick and Dodge.', guard: 'Blocks Quick, halves Heavy, +1 energy. Broken by Feint.', dodge: 'Avoids Heavy and Feint. Caught by Quick. Not twice in a row.' };
+/** Cartoon brawl cloud (Karl's pick): on a turn where someone attacks, both Kinos vanish into one dust cloud
+ *  for CLOUD_S seconds, then it clears to the result. Finishers skip it so they keep their hero moment. */
+const CLOUD_S = 1.1;
+const cloudOf = L => !!L && (ATTACKS.includes(L.mine) || ATTACKS.includes(L.theirs)) && L.mine !== 'finish' && L.theirs !== 'finish' && !matchMedia('(prefers-reduced-motion: reduce)').matches ? CLOUD_S : 0;
 function setFight(v) {
-  audio.fight(v, v?.last?.revealIn || 0);
+  audio.fight(v, v?.last?.revealIn || 0, cloudOf(v?.last) * 1000);
   if (!v) { FIGHT = null; FT.id = null; FT.locked = null; return; }
   const t = Date.now();
   if (v.id !== FT.id) { if (!v.over) setTab('home'); FT.id = v.id; FT.shownTurn = v.last?.turn || 0; FT.waitUntil = FT.revealUntil = 0; FT.reveal = v.last; FT.prev = null; FT.locked = null; }
   if (v.last && v.last.turn > FT.shownTurn) {
     FT.prev = FIGHT ? { me: FIGHT.me.hp, opp: FIGHT.opp.hp, meEn: FIGHT.me.en, oppEn: FIGHT.opp.en } : null;
-    FT.shownTurn = v.last.turn; FT.reveal = v.last; FT.waitUntil = t + (v.last.revealIn || 0); FT.revealUntil = FT.waitUntil + 2600; FT.locked = null;
+    FT.shownTurn = v.last.turn; FT.reveal = v.last; FT.waitUntil = t + (v.last.revealIn || 0); FT.revealUntil = FT.waitUntil + 2600 + cloudOf(v.last) * 1000; FT.locked = null;
   }
   FT.deadline = t + (v.endsIn || 0) + (v.startsIn || 0) * 0; FT.start = t + (v.startsIn || 0);
   FT.oppLockAt = v.oppLockIn != null ? t + v.oppLockIn : null;
@@ -352,8 +356,10 @@ function renderScreen() {
     const heat = !b.over && (b.me.turns || 0) + 1 >= 6 ? ' red' : '';
     const glowMe = ((b.me.focus || 0) >= 3 && !b.over ? 'gold' : '') + heat, glowOp = ((o.focus || 0) >= 3 && !b.over ? 'gold' : '') + heat;
     const prevHp = side => (ph === 'reveal' && FT.prev ? FT.prev[side] : null);
+    // the HP number flips to the new value when the hit lands, so the cloud doesn't spoil the result
+    const hpNum = (side, v, delay) => { const pv = prevHp(side); return pv != null && pv !== v ? `<span class="hpn"><s style="animation-delay:${delay}s">${pv}</s><b style="animation-delay:${delay}s">${v}</b></span>` : v; };
     const drain = (side, max, delay) => { const pv = prevHp(side); return pv != null && pv !== (side === 'me' ? mh : oh) ? `;--from:${(pv / max) * 100}%;animation:drain .5s ease-out ${delay}s backwards` : ''; };
-    html = `<div class="duel">${kinoMedia(p, { cls: `duel-me${meDown ? ' down' : ''}${rf.me}`, clip: !meDown && rf.me.includes('lunge') ? 'attack' : 'idle', fallback: fightPhoto(p.sp, p.stage), k3d: { fx: rf.fxMe, glow: glowMe } })}${kinoMedia(o, { cls: `duel-op${opDown ? ' down' : ''}${rf.op}`, clip: !opDown && rf.op.includes('lunge') ? 'attack' : 'idle', fallback: fightPhoto(o.sp, o.stage), k3d: { fx: rf.fxOp, glow: glowOp } })}${rf.layer}</div><div class="hp"><div>${esc(p.name)} · ${EL[p.sp]} · ${mh}/${b.me.max}<i><b style="width:${(mh / b.me.max) * 100}%${drain('me', b.me.max, 1.45)}"></b></i>${fightGauges(b.me, 'var(--sun)')}<small>${fx(b.me)}</small></div><div>${b.keeper ? `<span class="keeper">${esc(b.keeper.name)} · ${b.keeper.record.w}–${b.keeper.record.l}</span><br>` : ''}${esc(o.name)} · ${EL[o.sp]} · Lv ${o.lvl}<i><b style="width:${(oh / o.max) * 100}%;background:#e5484d${drain('opp', o.max, 0.75)}"></b></i>${fightGauges(o, '#e5484d', true)}<small>${fx(o)}</small></div></div>`;
+    html = `<div class="duel">${kinoMedia(p, { cls: `duel-me${meDown ? ' down' : ''}${rf.me}`, clip: !meDown && rf.me.includes('lunge') ? 'attack' : 'idle', fallback: fightPhoto(p.sp, p.stage), k3d: { fx: rf.fxMe, glow: glowMe } })}${kinoMedia(o, { cls: `duel-op${opDown ? ' down' : ''}${rf.op}`, clip: !opDown && rf.op.includes('lunge') ? 'attack' : 'idle', fallback: fightPhoto(o.sp, o.stage), k3d: { fx: rf.fxOp, glow: glowOp } })}${rf.layer}</div><div class="hp"><div>${esc(p.name)} · ${EL[p.sp]} · ${hpNum('me', mh, rf.tMe ?? 1.45)}/${b.me.max}<i><b style="width:${(mh / b.me.max) * 100}%${drain('me', b.me.max, rf.tMe ?? 1.45)}"></b></i>${fightGauges(b.me, 'var(--sun)')}<small>${fx(b.me)}</small></div><div>${b.keeper ? `<span class="keeper">${esc(b.keeper.name)} · ${b.keeper.record.w}–${b.keeper.record.l}</span><br>` : ''}${esc(o.name)} · ${EL[o.sp]} · Lv ${o.lvl}<i><b style="width:${(oh / o.max) * 100}%;background:#e5484d${drain('opp', o.max, rf.tOp ?? 0.75)}"></b></i>${fightGauges(o, '#e5484d', true)}<small>${fx(o)}</small></div></div>`;
   } else if (['dead', 'lost', 'legend'].includes(p.status)) {
     key = 'dead' + p.status;
     html = `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice">${backdrop()}${p.status !== 'lost' ? `<ellipse cx="200" cy="232" rx="60" ry="9" fill="#000" opacity=".2"/><path d="M160 232V150C160 118 240 118 240 150V232Z" fill="${p.status === 'legend' ? '#f2c94c' : '#b7aebf'}" stroke="#4a3f52" stroke-width="3"/><path d="M168 228V152C168 128 192 124 200 124" stroke="#fff" stroke-width="4" opacity=".4" fill="none"/><text x="200" y="168" text-anchor="middle" font-family="Fredoka,sans-serif" font-size="20" fill="#36194a">${esc(p.name)}</text><text x="200" y="192" text-anchor="middle" font-family="Nunito,sans-serif" font-size="13" fill="#36194a">Lv ${p.lvl} · ${esc(speciesName(p))}</text><circle cx="170" cy="230" r="6" fill="#ff8fb1"/><circle cx="182" cy="232" r="5" fill="#ffc83d"/>` : `<path d="M150 232l50-40 50 40" stroke="#8a6a4a" stroke-width="6" fill="none"/><text x="200" y="180" text-anchor="middle" font-family="Fredoka,sans-serif" font-size="18" fill="#36194a">${esc(p.name)} is gone</text>`}</svg>`;
@@ -487,11 +493,27 @@ function burst(sp, side, delay) {
   const [a, b] = EL_FX[sp] || EL_FX.air;
   return `<span class="burst ${side}" style="animation-delay:${delay}s">${Array.from({ length: 14 }, (_, i) => { const ang = (i / 14) * 6.283, r = 40 + (i % 3) * 22; return `<i style="--x:${Math.round(Math.cos(ang) * r)}px;--y:${Math.round(Math.sin(ang) * r * 0.7)}px;background:${i % 2 ? a : b};animation-delay:${delay}s"></i>`; }).join('')}</span>`;
 }
+/** The brawl cloud: dust puffs tinted by both Kinos' elements, impact words and streaks, all CSS, ~1s. */
+const BRAWL_WORDS = ['POW', 'WHAM', 'BAM', 'THWACK', 'KRAK', 'SMASH', 'BOOM'];
+function brawl(spA, spB, dur) {
+  const [a1, a2] = EL_FX[spA] || EL_FX.air, [b1, b2] = EL_FX[spB] || EL_FX.air, pick = () => BRAWL_WORDS[Math.floor(Math.random() * BRAWL_WORDS.length)];
+  // dusty body with a warm/cool tint from each side's element, ringed in a lumpy outline like a cartoon scrap
+  const puffs = Array.from({ length: 16 }, (_, i) => { const ang = (i / 16) * 6.283 + (i % 2) * 0.3, r = i < 5 ? 8 : 30 + (i % 3) * 16, side = Math.cos(ang) < 0 ? a1 : b1;
+    const br = [45 + (i * 13) % 15, 55 - (i * 7) % 12, 50 + (i * 5) % 10, 48 - (i * 11) % 9].map(v => v + '%').join(' ');
+    return `<i class="puff" style="border-radius:${br};--x:${Math.round(Math.cos(ang) * r * 1.6)}px;--y:${Math.round(Math.sin(ang) * r * 0.8 - 6)}px;--s:${(0.75 + ((i * 7) % 5) * 0.12).toFixed(2)};--c:${side};animation-delay:${(i * 0.018).toFixed(3)}s,0s"></i>`; }).join('');
+  const words = [0.28, 0.55, 0.82].map((t, i) => `<b class="bw" style="--x:${[-38, 34, -4][i]}px;--y:${[-62, -40, -84][i]}px;--r:${[-12, 9, -4][i]}deg;animation-delay:${t}s">${pick()}</b>`).join('');
+  const stars = Array.from({ length: 5 }, (_, i) => `<u style="--x:${[-90, 80, -50, 100, 10][i]}px;--y:${[-50, -70, 20, 10, -100][i]}px;animation-delay:${(0.15 + i * 0.16).toFixed(2)}s;background:${i % 2 ? a2 : b2}"></u>`).join('');
+  const specks = Array.from({ length: 10 }, (_, i) => { const ang = i * 0.63 + 0.2; return `<em style="--x:${Math.round(Math.cos(ang) * 150)}px;--y:${Math.round(Math.sin(ang) * 70 - 20)}px;animation-delay:${(0.1 + (i % 5) * 0.17).toFixed(2)}s"></em>`; }).join('');
+  const streaks = Array.from({ length: 8 }, (_, i) => `<s style="--r:${i * 45 + 20}deg;animation-delay:${(0.15 + i * 0.1).toFixed(2)}s"></s>`).join('');
+  return `<div class="brawl" style="--d:${dur}s">${streaks}${puffs}${specks}${stars}${words}</div>`;
+}
 /** The move-vs-move banner, lunges, hit numbers and bursts for one turn's reveal. */
 function revealFx(b, p) {
   const R = FT.reveal; if (!R) return { me: '', op: '', layer: '' };
   const o = b.opp, mine = R.mine, theirs = R.theirs, fx = R.fx || [];
-  const tOp = 0.75, tMe = 1.45; // when each Kino's attack lands (the rival's after yours)
+  const cloud = cloudOf(R);
+  // when each Kino's attack lands (the rival's after yours); after a brawl cloud both results come out of it fast
+  const tOp = cloud ? cloud + 0.2 : 0.75, tMe = cloud ? cloud + 0.55 : 1.45, tRead = cloud ? cloud + 1.05 : 1.9;
   const pop = (e, i, t) => {
     const lbl = e.k === 'note' ? esc(e.t || '') : e.k === 'hit' ? `−${e.n}` : e.k === 'heal' ? `+${e.n}` : e.k === 'block' ? 'BLOCKED!' : e.k === 'dodge' ? 'DODGED!' : e.k === 'miss' ? 'MISS' : e.k === 'read' ? (e.n >= 3 ? '🔥 FINISHER READY!' : `TURN WON ${e.n}/3`) : '';
     const extra = e.k === 'hit' && (e.crit || e.super) ? `<small>${e.crit ? '♥ BOND CRIT!' : 'SUPER!'}</small>` : '';
@@ -501,24 +523,25 @@ function revealFx(b, p) {
     return `<b class="pop ${e.on} ${e.k}${e.big ? ' big' : ''}${tier}" style="animation-delay:${(t + i * 0.22).toFixed(2)}s">${lbl}${extra}</b>`;
   };
   let iMe = 0, iOp = 0;
-  const pops = fx.map(e => e.k === 'note' ? pop(e, 0, 0.2) : e.k === 'read' ? pop(e, 0, 1.9) : e.on === 'op' ? pop(e, iOp++, tOp) : pop(e, iMe++, e.k === 'heal' ? tOp : tMe)).join('');
+  const pops = fx.map(e => e.k === 'note' ? pop(e, 0, 0.2) : e.k === 'read' ? pop(e, 0, tRead) : e.on === 'op' ? pop(e, iOp++, tOp) : pop(e, iMe++, e.k === 'heal' ? tOp : tMe)).join('');
   const bigHit = fx.some(e => e.k === 'hit' && e.big);
   const special = m => m === 'sig' || m === 'elder' || m === 'finish';
-  const layer = `<div class="vsban"><span>${MOVE_ICON[mine] || '…'} ${esc(moveLabel(b.me, mine))}</span><em>vs</em><span>${esc(moveLabel(o, theirs))} ${MOVE_ICON[theirs] || '…'}</span></div>${special(mine) ? burst(p.sp, 'op', tOp - 0.1) : ''}${special(theirs) ? burst(o.sp, 'me', tMe - 0.1) : ''}${pops}${bigHit ? '<i class="quake"></i>' : ''}`;
-  const fx3 = juice3D(b, p, fx, mine, theirs, tOp, tMe);
-  return { ...fx3, me: ATTACKS.includes(mine) ? ' lunge' : mine === 'guard' ? ' brace' : mine === 'dodge' ? ' hop' : '', op: ATTACKS.includes(theirs) ? ' lunge2' : theirs === 'guard' ? ' brace' : theirs === 'dodge' ? ' hop2' : '', layer };
+  const layer = `<div class="vsban"><span>${MOVE_ICON[mine] || '…'} ${esc(moveLabel(b.me, mine))}</span><em>vs</em><span>${esc(moveLabel(o, theirs))} ${MOVE_ICON[theirs] || '…'}</span></div>${special(mine) ? burst(p.sp, 'op', tOp - 0.1) : ''}${special(theirs) ? burst(o.sp, 'me', tMe - 0.1) : ''}${cloud ? brawl(p.sp, o.sp, cloud) : ''}${pops}${bigHit ? `<i class="quake" style="animation-delay:${cloud ? (tOp - 0.75).toFixed(2) : 0}s"></i>` : ''}`;
+  const fx3 = juice3D(b, p, fx, mine, theirs, tOp, tMe, tRead);
+  if (cloud) return { ...fx3, cloud, tOp, tMe, me: ' dash' + (mine === 'guard' ? ' brace' : ''), op: ' dash2' + (theirs === 'guard' ? ' brace' : ''), layer };
+  return { ...fx3, tOp, tMe, me: ATTACKS.includes(mine) ? ' lunge' : mine === 'guard' ? ' brace' : mine === 'dodge' ? ' hop' : '', op: ATTACKS.includes(theirs) ? ' lunge2' : theirs === 'guard' ? ' brace' : theirs === 'dodge' ? ' hop2' : '', layer };
 }
 /** 3D game juice for one turn's replay: per-Kino effect lists (ms after the replay starts) for kino3d.
  *  Hits burst in the attacker's element, heavy hits/counters/finishers get hit-stop + shake on both Kinos,
  *  clean blocks flash white, finishers swoop the camera in (harder in the weekend tournament), a knockout plays in slow motion. */
-function juice3D(b, p, fx, mine, theirs, tOp, tMe) {
+function juice3D(b, p, fx, mine, theirs, tOp, tMe, tRead = 1.9) {
   const o = b.opp, me = [], op = [], both = e => { me.push(e); op.push({ ...e }); };
   const lost = b.over === 'win' ? 'op' : b.over === 'lose' || b.over === 'dead' ? 'me' : '';
   const hits = { me: fx.filter(e => e.on === 'me' && e.k === 'hit').length, op: fx.filter(e => e.on === 'op' && e.k === 'hit').length };
   const seen = { me: 0, op: 0 }, idx = { me: 0, op: 0 };
   for (const e of fx) {
     if (e.k === 'note' && /HEAT/.test(e.t || '')) { both({ t: 200, k: 'flash', c: '#ff3a1a', s: 2.4 }); continue; }
-    if (e.k === 'read') { if (e.n >= 3) (e.on === 'me' ? me : op).push({ t: 1900, k: 'flash', c: '#ffc23a', s: 2.6 }); continue; }
+    if (e.k === 'read') { if (e.n >= 3) (e.on === 'me' ? me : op).push({ t: Math.round(tRead * 1000), k: 'flash', c: '#ffc23a', s: 2.6 }); continue; }
     if (e.on !== 'me' && e.on !== 'op' || e.k === 'note' || e.k === 'heal') continue;
     const t = Math.round(((e.on === 'op' ? tOp : tMe) + idx[e.on]++ * 0.22) * 1000), list = e.on === 'me' ? me : op;
     const atk = e.on === 'me' ? o.sp : p.sp, finMove = e.on === 'op' ? mine === 'finish' : theirs === 'finish';
