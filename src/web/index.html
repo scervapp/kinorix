@@ -225,11 +225,14 @@ button,input{font:inherit}
 @media(prefers-reduced-motion:reduce){.duel-me,.duel-op,.duel .lane,.vsban,.pop,.burst i,#screen,.move.finish{animation-duration:.01s!important}}
 .stage{position:absolute;inset:0;background:#15181c}
 .stage-kino{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 85%}
+.stage:has(.k2){background:radial-gradient(ellipse 34% 70% at 50% 0,#4a5257,#16191c 62%,#0b0d0f)}
+/* Final 16:9 studio stills: show ~62% of the width so wide elder forms fit, floor at the bottom, top fades into the backdrop. */
+.stage-kino.k2{inset:auto;left:50%;bottom:0;width:161%;height:auto;transform:translateX(-50%);object-fit:contain;-webkit-mask-image:linear-gradient(to bottom,transparent,#000 30%);mask-image:linear-gradient(to bottom,transparent,#000 30%)}
 .stage-bowl{position:absolute;right:6%;bottom:6%;width:15%;max-width:78px;filter:drop-shadow(0 4px 4px rgba(0,0,0,.6)) brightness(.78)}
 .stage-night{position:absolute;inset:0;background:#0b1030;opacity:.45;pointer-events:none}
 .stage-z{position:absolute;left:62%;top:22%;font:700 22px Fredoka,sans-serif;color:#fff;opacity:.85;text-shadow:0 1px 3px #000}.stage-z span{font-size:30px;margin-left:4px;vertical-align:8px}
 .stage-tag{position:absolute;left:10px;bottom:44px;background:rgba(0,0,0,.55);color:#fff;font:600 12px Nunito,sans-serif;padding:3px 8px;border-radius:999px}
-.closeup .cu-pet img{width:100%;height:auto;display:block;border-radius:18px}
+.closeup .cu-pet img,.closeup .cu-pet video{width:100%;height:auto;display:block;border-radius:18px}
 .closeup .cu-pet svg{width:100%;height:auto;display:block}
 .closeup .cu-card{background:var(--panel);color:var(--ink);border-radius:22px 22px 0 0;padding:16px 18px calc(18px + env(safe-area-inset-bottom));margin-top:auto;width:min(100%,560px);align-self:center}
 .closeup .cu-x{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.9);font-size:22px;cursor:pointer;color:#22152b}
