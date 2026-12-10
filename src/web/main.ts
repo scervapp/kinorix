@@ -630,12 +630,12 @@ function renderBoards() {
   const B = BOARDS, mine = new Set(allPets(S).map(p => p.id));
   const kind = x => speciesName({ sp: x.sp, stage: x.stage || 0, branch: x.branch });
   const who = x => `<span><b>${esc(x.name)}</b>${x.champ ? ' 👑' : ''}${x.alive === false ? ' 🪦' : ''}<small>${esc(x.keeper)} · ${esc(kind(x))} · Lv ${x.lvl}</small></span>`;
-  const li = (i, x, v) => `<li class="${mine.has(x.id) ? 'me' : ''}${x.alive === false ? ' dead' : ''}"><b class="n">${i + 1}</b>${who(x)}<span class="v">${v}</span></li>`;
+  const li = (i, x, v) => `<li class="${mine.has(x.id) ? 'me' : ''}${x.alive === false ? ' dead' : ''}${x.owner ? ' tap' : ''}"${x.owner ? ` data-keeper="${esc(x.owner)}" role="button" aria-label="See ${esc(x.keeper)}'s profile"` : ''}><b class="n">${i + 1}</b>${who(x)}<span class="v">${v}</span></li>`;
   const empty = m => `<p class="note">${m}</p>`;
   let body = '', info = '';
   if (!B) body = empty('Loading…');
   else if (BTAB === 'champions') {
-    info = 'Weekend titles first, then Kinos slain in death matches. 🪦 marks a Kino that has died.';
+    info = 'Tap a keeper to see their profile. Weekend titles first, then Kinos slain in death matches. 🪦 marks a Kino that has died.';
     body = B.champions.length ? `<ol class="board">${B.champions.map((x, i) => li(i, x, `${[x.titles && `${x.titles}🏆`, x.slays && `${x.slays}☠️`, x.defenses && `${x.defenses}🛡️`].filter(Boolean).join(' ') || '–'}<small><br>${x.w}–${x.l}</small>`)).join('')}</ol>` : empty('No titles or slays yet. The first weekend champion goes here.');
   } else if (BTAB === 'ladder') {
     if (BBAND < 0) { const lv = S.pet?.lvl || 1; BBAND = Math.max(0, B.ladder.findIndex(l => lv >= l.lo && lv <= l.hi)); }
@@ -647,7 +647,7 @@ function renderBoards() {
     body = B.fastest.length ? `<ol class="board">${B.fastest.map((x, i) => li(i, x, `${x.fast} turns<small><br>avg ${x.avg} · ${x.kos} KOs</small>`)).join('')}</ol>` : empty('No Kino has 10 fights with a knockout yet.');
   } else {
     info = 'Families by titles, slays and wins across every generation. Breed with their studs in the Kinos tab.';
-    body = B.bloodlines.length ? `<ol class="board">${B.bloodlines.map((L, i) => `<li><b class="n">${i + 1}</b><span><b>${esc(L.line)} line</b><small>${esc(L.keeper)} · ${L.members} Kino${L.members > 1 ? 's' : ''}, gen ${L.gen}${L.best ? ` · best ${esc(L.best.name)} Lv ${L.best.lvl}` : ''}</small></span><span class="v">${L.titles ? `${L.titles}🏆 ` : ''}${L.w}W<small><br>${L.slays} slays</small></span></li>`).join('')}</ol>` : empty('No bloodline has a win yet.');
+    body = B.bloodlines.length ? `<ol class="board">${B.bloodlines.map((L, i) => `<li${L.owner ? ` class="tap" data-keeper="${esc(L.owner)}" role="button"` : ''}><b class="n">${i + 1}</b><span><b>${esc(L.line)} line</b><small>${esc(L.keeper)} · ${L.members} Kino${L.members > 1 ? 's' : ''}, gen ${L.gen}${L.best ? ` · best ${esc(L.best.name)} Lv ${L.best.lvl}` : ''}</small></span><span class="v">${L.titles ? `${L.titles}🏆 ` : ''}${L.w}W<small><br>${L.slays} slays</small></span></li>`).join('')}</ol>` : empty('No bloodline has a win yet.');
   }
   el.innerHTML = `<h2>Leaderboards</h2><div class="btabs">${BTABS.map(([k, n]) => `<button data-board="${k}" aria-pressed="${k === BTAB}">${n}</button>`).join('')}</div><p class="note">${info}</p>${body}`;
 }
@@ -820,5 +820,5 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferr
 $('installBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('installBtn').hidden = true; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
 
-keeper.init({ act, now, state: () => S, sound: k => audio.keeper(k), fx: () => {} });
+keeper.init({ act, now, state: () => S, sound: k => audio.keeper(k), fx: () => {}, get: id => api('keeper', { id }), still: k => kinoStill(k), kind: k => speciesName(k), myId: () => 'me' });
 boot().catch(e => { console.error(String(e && e.stack)); document.body.insertAdjacentHTML('afterbegin', '<p class="err" style="padding:20px">Kinorix could not reach its server. Refresh to try again.</p>'); });

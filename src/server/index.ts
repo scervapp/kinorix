@@ -11,6 +11,7 @@ import { SupabaseStore, MemoryStore, type Store, type PubPet } from './store.js'
 import { petReply, aiEnabled } from './ai.js';
 import { awardHonors } from '../game/honors.js';
 import { initTournament, enter as tEnter, withdraw as tWithdraw, ready as tReady, view as tView, testFast as tTestFast, tickNow as tTick } from './tournament.js';
+import { publicKeeper } from '../game/profile.js';
 import { makeStripe, payInfo, createCheckout, handleWebhook, checkReturn, type PayDeps } from './pay.js';
 import { boards } from './boards.js';
 import { initArena, dropStaleLive, fightView, queueView, joinQueue, leaveQueue, pollQueue, liveMove, liveQuit, liveView, rooms } from './arena.js';
@@ -157,6 +158,7 @@ async function readJson(req: http.IncomingMessage): Promise<any> {
 }
 const reply = (o: RunOut, uid: string, extra: any = {}) => ({ state: clientView(o.game.S), fight: fightView(uid, o.game.S, Date.now()), queue: queueView(uid, Date.now()), msg: o.game.msg, msgMs: o.game.msgMs, pantryTotal: o.game.ctotal(), now: Date.now(), ...extra });
 
+const profCache = new Map<string, { at: number; v: any }>();
 const ACTIONS = new Set(['move', 'home', 'den', 'denoff', 'ration', 'forfeit', 'setup', 'tz', 'rename', 'hatch', 'again', 'switch', 'daily', 'starter', 'warm', 'hatchEgg', 'claimQ', 'claimC', 'seasonClaim', 'seasonBuy', 'title', 'buy', 'breed', 'search', 'feed', 'water', 'play', 'clean', 'train', 'spar', 'wake', 'comeback', 'forage', 'breedopen', 'stud', 'honor', 'tpl', 'tcoin', 'tlvl', 'fast']);
 
 /* ---------- static files ---------- */
@@ -251,6 +253,18 @@ const server = http.createServer(async (req, res) => {
       const err = k === 'enter' ? await tEnter(uid, String(body.name || '')) : k === 'withdraw' ? await tWithdraw(uid) : k === 'ready' ? await tReady(uid) : k === 'test' ? (await tTestFast(+body.scale || 1)) || (await tTick(), '') : 'Unknown action.';
       const o = await run(uid, function tourneyState(g) { g.advance(); });
       return send(res, 200, reply(o, uid, { tourney: await tView(uid), error: err || null }));
+    }
+    if (url === '/api/keeper' && req.method === 'POST') {
+      // Another keeper's public profile (or your own, as others see it). Whitelisted fields only.
+      const body = await readJson(req), id = body.id === 'me' ? uid : String(body.id || '');
+      if (!/^[\w:-]{3,80}$/.test(id)) return send(res, 400, { error: 'No such keeper.' });
+      const hit = profCache.get(id);
+      if (hit && Date.now() - hit.at < 60000) return send(res, 200, { keeper: hit.v, mine: id === uid });
+      const loaded = await store.load(id).catch(() => null);
+      if (!loaded?.state?.ageOk) return send(res, 404, { error: 'That keeper could not be found.' });
+      const v = publicKeeper(loaded.state);
+      profCache.set(id, { at: Date.now(), v }); if (profCache.size > 500) profCache.delete(profCache.keys().next().value!);
+      return send(res, 200, { keeper: v, mine: id === uid });
     }
     if (url === '/api/pay' && req.method === 'GET') {
       const loaded = await store.load(uid);

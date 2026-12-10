@@ -3,10 +3,11 @@
 // (rank, road ahead, season track, titles, lifetime numbers) and the compact panel on the More tab.
 // The server decides every reward (src/game/engine.ts gainP / seasonClaim); this file only reads state.
 import { keeperProgress, rankOf, rankIndex, RANKS, roadAhead, unlocksAt, levelReward, isRankUp, MAX_KEEPER_LVL } from '../game/path';
+import { BADGES } from '../game/honors';
 import { seasonAt, tierRewards, rewardText, tierOf, SEASON_TIERS, PTS_PER_TIER, PREMIUM_COST, trackCoins } from '../game/season';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let H = { act: (_k, _a) => {}, now: () => Date.now(), sound: (_k) => {}, fx: (_b) => {} };
+let H = { act: (_k, _a) => {}, now: () => Date.now(), sound: (_k) => {}, fx: (_b) => {}, get: async (_id) => null, still: (_p) => '', kind: (_p) => '', myId: () => '' };
 
 const CSS = `
 .kchip{display:inline-flex;align-items:center;gap:6px;padding:0 9px 0 3px;cursor:pointer;position:relative}
@@ -107,6 +108,22 @@ const CSS = `
 .kcere .nx{margin-top:14px;font-size:13px;color:var(--muted)}
 .kcere .nx b{color:var(--ink)}
 .kcere .btn{margin-top:18px;min-width:160px}
+.kbtn-ghost{width:100%;margin-top:12px}
+.kpro-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.kpro-chips span{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:9px;background:rgba(255,255,255,.06);border:1px solid var(--line2);font:700 11px var(--disp);letter-spacing:.06em;color:var(--muted)}
+.kpro-chips span.gold{color:#1a1206;background:linear-gradient(90deg,var(--gold1),var(--gold2));border-color:transparent}
+.kpro-chips span.st{color:var(--ink);border-color:color-mix(in srgb,var(--st) 60%,transparent);background:color-mix(in srgb,var(--st) 14%,transparent)}
+.kkinos{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.kkino{border-radius:16px;overflow:hidden;background:var(--raised);border:1px solid var(--line)}
+.kkino img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#0F1216}
+.kkino div{padding:8px 10px 10px}
+.kkino b{display:block;font:800 14px var(--disp)}
+.kkino small{color:var(--muted);font-size:11px;display:block}
+.kkino.legend{border-color:var(--sun);box-shadow:0 0 14px rgba(255,178,63,.3)}
+.kbadges{display:flex;flex-wrap:wrap;gap:6px}
+.kbadges span{padding:6px 10px;border-radius:10px;background:rgba(255,194,92,.1);border:1px solid rgba(255,194,92,.35);font-size:12px;color:var(--ink)}
+.kmem{font-size:13px;color:var(--muted)}
+.kload{padding:60px 0;text-align:center;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){.kcere .rays,.krw.ready{animation:none}}
 `;
 let cssOn = false;
@@ -234,7 +251,7 @@ export function renderSheet(S, first = false) {
 <div class="kcard${ft ? ' framed' : ''}" style="--rt:${r.tint};${ft ? `--ft:${ft}` : ''}"><div class="kp-head">${emblem(k.lvl, 76)}<div class="who"><span class="ttl" style="color:${r.tint}">${esc(titleOf(S))}</span><b>${esc(S.name || 'Keeper')}</b><small>${esc(r.name)} · keeper level ${k.lvl}</small></div></div>
 <div class="kp-xp"><span>${k.max ? 'Top of the Keeper Path' : `Level ${k.lvl + 1} in ${k.need - k.into} XP`}</span><b>${k.max ? 'Max' : `${k.into} / ${k.need}`}</b></div><div class="kbar"><i style="width:${(k.pct * 100).toFixed(1)}%"></i></div>
 <div class="kranks" aria-label="Rank ${ri + 1} of ${RANKS.length}">${RANKS.map((x, i) => `<span class="${i <= ri ? 'on' : ''}${i === ri ? ' cur' : ''}" style="--c:${x.tint}" title="${esc(x.name)} (level ${x.lvl})"></span>`).join('')}</div>
-<p class="note" style="margin:8px 0 0">${nextRank ? `Next rank: <b>${esc(nextRank.name)}</b> at level ${nextRank.lvl}.` : 'Highest rank reached.'} You earn keeper XP by caring for, training and fighting with any of your Kinos.</p></div>
+<p class="note" style="margin:8px 0 0">${nextRank ? `Next rank: <b>${esc(nextRank.name)}</b> at level ${nextRank.lvl}.` : 'Highest rank reached.'} You earn keeper XP by caring for, training and fighting with any of your Kinos.</p><button class="btn alt kbtn-ghost" data-k="me">See your profile as others do</button></div>
 
 <h2>Season</h2>
 <div class="kseason" style="--st:${s.tint}"><div class="sh"><b>${esc(s.name)}</b><small>${left} day${left === 1 ? '' : 's'} left</small></div>
@@ -263,15 +280,46 @@ ${ss.prem ? `<p class="note" style="margin-top:10px">Premium track unlocked. Unc
 }
 export function closeSheet() { open = false; document.getElementById('ksheet')?.remove(); }
 
+/* ---------- public keeper profile (anyone's, opened from leaderboards) ---------- */
+export async function openProfile(id) {
+  css(); closeSheet();
+  const d = document.createElement('div'); d.id = 'kprofile'; d.className = 'ksheet'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Keeper profile');
+  d.innerHTML = `<div class="khd"><h2>Keeper</h2><button class="kx" data-k="pclose" aria-label="Close">✕</button></div><p class="kload">Loading…</p>`;
+  document.getElementById('kprofile')?.remove(); document.body.appendChild(d);
+  let r = null; try { r = await H.get(id); } catch { /* toast shown */ }
+  if (!d.isConnected) return;
+  if (!r?.keeper) { d.querySelector('.kload').textContent = 'That keeper could not be found.'; return; }
+  d.innerHTML = profileHtml(r.keeper, r.mine);
+}
+export function profileHtml(P, mine = false) {
+  const r = RANKS.find(x => x.name === P.rank) || rankOf(P.lvl), ft = frameTint(P.frame), st = seasonAt(H.now()).tint;
+  const days = P.since ? Math.max(1, Math.ceil((H.now() - P.since) / 864e5)) : 1;
+  const badges = (P.badges || []).filter(b => BADGES[b.id]);
+  return `<div class="khd"><h2>${mine ? 'Your profile' : 'Keeper'}</h2><button class="kx" data-k="pclose" aria-label="Close">✕</button></div>
+${mine ? '<p class="note" style="margin:10px 0 0">This is what other keepers see when they tap your name.</p>' : ''}
+<div class="kcard${ft ? ' framed' : ''}" style="--rt:${r.tint};${ft ? `--ft:${ft}` : ''}"><div class="kp-head">${emblem(P.lvl, 76)}<div class="who"><span class="ttl" style="color:${r.tint}">${esc(P.title)}</span><b>${esc(P.name)}</b><small>${esc(P.rank)} · keeper level ${P.lvl}</small></div></div>
+<div class="kpro-chips">${P.stats.champion ? '<span class="gold">Champion of Kinorix</span>' : ''}${P.season.tier ? `<span class="st" style="--st:${st}">${esc(P.season.name)} · tier ${P.season.tier}${P.season.prem ? ' · premium' : ''}</span>` : ''}<span>${days} day${days === 1 ? '' : 's'} as keeper</span></div></div>
+<h2>Kinos</h2>
+${P.kinos.length ? `<div class="kkinos">${P.kinos.map(k => `<div class="kkino${k.status === 'legend' ? ' legend' : ''}"><img src="${esc(H.still(k))}" alt="${esc(k.name)}" loading="lazy"><div><b>${esc(k.name)}</b><small>${esc(H.kind(k))} · Lv ${k.lvl}${k.status === 'legend' ? ' · Legend' : ''}</small><small>${k.wins || 0}–${k.losses || 0} record${k.gen > 1 ? ` · gen ${k.gen}` : ''}</small></div></div>`).join('')}</div>` : '<p class="note">No Kinos right now.</p>'}
+<h2>Their story</h2>
+<div class="kstats"><div><b>${P.stats.raised}</b><small>Kinos raised</small></div><div><b>${P.stats.wins}</b><small>fights won</small></div><div><b>${P.stats.streak}</b><small>best care streak</small></div></div>
+<h2>Badges</h2>
+${badges.length ? `<div class="kbadges">${badges.map(b => `<span title="${esc(BADGES[b.id].desc)}">${esc(BADGES[b.id].name)}</span>`).join('')}</div>` : '<p class="note">No badges yet.</p>'}
+${P.memorial?.length ? `<h2>Remembered</h2><p class="kmem">${P.memorial.map(m => `${esc(m.name)}, ${esc(m.kind)} Lv ${m.lvl}${m.cause === 'legend' ? ' (legend)' : ''}`).join(' · ')}</p>` : ''}`;
+}
+
 /** Wire clicks. hooks: act(k, a), now(), sound(kind), fx(big). */
 export function init(hooks) {
   H = { ...H, ...hooks }; css();
   document.addEventListener('click', e => {
-    const t = e.target.closest?.('#hudKeeper,[data-k]'); if (!t) return;
+    const t = e.target.closest?.('#hudKeeper,[data-k],[data-keeper]'); if (!t) return;
+    if (t.dataset.keeper) { openProfile(t.dataset.keeper); return; }
     if (t.id === 'hudKeeper') { const S = H.state(); if (S) openSheet(S); return; }
     const k = t.dataset.k;
     if (k === 'open') { const S = H.state(); if (S) openSheet(S); }
     else if (k === 'close') closeSheet();
+    else if (k === 'pclose') document.getElementById('kprofile')?.remove();
+    else if (k === 'me') { const id = H.myId(); if (id) openProfile(id); }
     else if (k === 'claim') H.act('seasonClaim', { track: t.dataset.tr, tier: +t.dataset.tier });
     else if (k === 'claimall') H.act('seasonClaim', { track: 'all', tier: 0 });
     else if (k === 'buy') H.act('seasonBuy', {});

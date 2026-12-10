@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, freshState } from '../src/game/engine.ts';
-import { keeperProgress, rankOf, roadAhead, unlocksAt, levelReward } from '../src/game/path.ts';
-import { seasonAt, tierOf, tierRewards, SEASON_TIERS, PTS_PER_TIER, PREMIUM_COST } from '../src/game/season.ts';
+import { Game, freshState } from '../src/game/engine.js';
+import { keeperProgress, rankOf, roadAhead, unlocksAt, levelReward } from '../src/game/path.js';
+import { seasonAt, tierOf, tierRewards, SEASON_TIERS, PTS_PER_TIER, PREMIUM_COST } from '../src/game/season.js';
 
 const T0 = Date.UTC(2026, 11, 10, 12);
 const play = (S: any, k: string, a: any = {}, now = T0) => { const g = new Game(S, { now, testTools: true }); g.act(k, a); return g; };
@@ -64,4 +64,15 @@ test('season resets with the month, titles can be worn', () => {
   assert.equal(S.season.id, '2027-01'); assert.equal(S.season.pts, 0); assert.equal(S.season.prem, false);
   assert.equal(seasonAt(next).num, 2);
   assert.equal(SEASON_TIERS, 30);
+});
+
+test('public keeper profile shows progress and Kinos but nothing private', async () => {
+  const { publicKeeper } = await import('../src/game/profile.js');
+  const S = freshState(T0); S.ageOk = T0; S.name = 'Ana'; S.teenUntil = T0 + 1e9;
+  play(S, 'hatch', { sp: 'pud', name: 'Drip' }); play(S, 'tpl');
+  const P: any = publicKeeper(S, T0);
+  assert.equal(P.name, 'Ana'); assert.equal(P.lvl, 11); assert.equal(P.rank, 'Warden');
+  assert.equal(P.kinos.length, 1); assert.equal(P.kinos[0].name, 'Drip');
+  const json = JSON.stringify(P);
+  for (const k of ['coins', 'teenUntil', 'inv', 'tzOff', 'chat', 'fav', 'hate', 'ageOk']) assert.ok(!json.includes(`"${k}"`), k);
 });

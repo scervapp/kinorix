@@ -260,3 +260,4 @@ details.fread,.fhelp{color:var(--muted)}
 .bubble .kb-cap{font-weight:600}
 @media(prefers-reduced-motion:reduce){.bubble.on .kb-emote{animation:none}}
 .screen:has(.bubble.on) .zoomhint{opacity:0;transition:opacity .2s}
+.board li.tap{cursor:pointer}.board li.tap:active{background:rgba(255,255,255,.05)}
