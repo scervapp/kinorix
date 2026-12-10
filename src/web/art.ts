@@ -104,7 +104,7 @@ export function photoKino(sp, stage, st) {
   let g = `<ellipse cx="100" cy="184" rx="${h * .36}" ry="8" fill="#000" opacity=".22"/><image href="${src}" x="${x}" y="${y}" width="${h}" height="${h}" preserveAspectRatio="xMidYMax meet"${f ? ` style="filter:${f}"` : ''}/>`;
   if (st.clean < 30 && !st.dead) g += `<g fill="#6b4a2b" opacity=".55"><ellipse cx="${100 - h * .18}" cy="178" rx="7" ry="3"/><ellipse cx="${100 + h * .15}" cy="181" rx="9" ry="3"/><ellipse cx="${100 + h * .02}" cy="${184 - h * .35}" rx="4" ry="2.5"/></g>`;
   if (st.wounds && !st.dead) g += `<rect x="${100 - h * .22}" y="${184 - h * .3}" width="20" height="8" rx="3" transform="rotate(-20 ${100 - h * .22 + 10} ${184 - h * .3 + 4})" fill="#f4ecdf" stroke="#b9a58a"/>`;
-  if (asleep) g += `<g font-family="Fredoka,sans-serif" font-weight="700" fill="#fff" stroke="#36194a" stroke-width="1" opacity=".9"><text x="${100 + h * .3}" y="${190 - h}" font-size="14">z</text><text x="${112 + h * .3}" y="${178 - h}" font-size="19">Z</text></g>`;
+  if (asleep) g += `<g font-family="Oxanium,sans-serif" font-weight="700" fill="#fff" stroke="#36194a" stroke-width="1" opacity=".9"><text x="${100 + h * .3}" y="${190 - h}" font-size="14">z</text><text x="${112 + h * .3}" y="${178 - h}" font-size="19">Z</text></g>`;
   return g;
 }
 

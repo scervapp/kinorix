@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kinorix</title>
 <meta name="description" content="Raise a Kino that remembers how you treat it. Battle, breed and build a bloodline with other players.">
-<meta name="theme-color" content="#4b2a63">
+<meta name="theme-color" content="#0B0D10">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE occasion: a toy, warm and a little tender
    IDEA a pocket handheld Kino toy, plum shell, meadow screen
@@ -349,12 +349,13 @@ details.fread[open] summary{white-space:normal}
 .foot a{color:var(--muted)}
 .err{color:#e5484d}
 </style>
+<link rel="stylesheet" href="./kit.css">
 </head>
 <body>
 <div id="gate" class="gate" hidden></div>
 <div id="game" class="app" hidden>
 <header class="appbar">
-  <b class="brand">Kinorix</b>
+  <b class="brand"><svg class="mark" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2l9 5v12l-9 5-9-5V7z"/><path d="M9.5 8v10M9.5 13.5l6-5.5M11.5 12l5 6"/></svg><span>Kinorix</span></b>
   <span class="hudchips">
     <button class="hchip" id="hudTour" data-tab="fight" hidden></button>
     <span class="hchip" title="Player level">Lv <b id="hudLvl">1</b></span>
@@ -422,7 +423,7 @@ details.fread[open] summary{white-space:normal}
     </section>
   </section>
 </main>
-<nav class="tabbar" aria-label="Sections"><button class="tab" data-tab="home" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>Home</span><i class="badge" id="badge-home" hidden></i></button><button class="tab" data-tab="fight" aria-label="Fight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l6-6M14 4l6 6-9 9H5v-6z"/></svg><span>Fight</span><i class="badge" id="badge-fight" hidden></i></button><button class="tab" data-tab="kinos" aria-label="Kinos"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 20c0-3 2-5 5-5s5 2 5 5M11 20c0-3 2-5 5-5s5 2 5 5"/></svg><span>Kinos</span><i class="badge" id="badge-kinos" hidden></i></button><button class="tab" data-tab="talk" aria-label="Talk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Talk</span><i class="badge" id="badge-talk" hidden></i></button><button class="tab" data-tab="more" aria-label="More"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg><span>More</span><i class="badge" id="badge-more" hidden></i></button></nav>
+<nav class="tabbar" aria-label="Sections"><button class="tab" data-tab="home" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span><i class="badge" id="badge-home" hidden></i></button><button class="tab" data-tab="fight" aria-label="Fight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l9 9M20 4l-9 9M7.5 16.5L4 20M16.5 16.5L20 20"/></svg><span>Fight</span><i class="badge" id="badge-fight" hidden></i></button><button class="tab" data-tab="kinos" aria-label="Kinos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5M13.5 15.3c.8-.2 1.6-.3 2.5-.3 3 0 5.5 2 5.5 5"/></svg><span>Kinos</span><i class="badge" id="badge-kinos" hidden></i></button><button class="tab" data-tab="talk" aria-label="Talk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9.5L4 20.5z"/></svg><span>Talk</span><i class="badge" id="badge-talk" hidden></i></button><button class="tab" data-tab="more" aria-label="More"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><span>More</span><i class="badge" id="badge-more" hidden></i></button></nav>
 </div>
 <script type="module" src="/main.ts"></script>
 </body>
