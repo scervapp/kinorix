@@ -2,7 +2,7 @@
 // Kinorix web client. It shows state and sends intents; the server decides every outcome.
 import { createClient } from '@supabase/supabase-js';
 import { SP, EL, ROLE, REG, POW, ELD, FOODS, QDEF, CGOAL, CMIL, SHOP, GENES, UNL, GLABEL, BEATS, BREED_LVL, SPAR_CAP, MAX_LVL, STUD_FEE, STUD_REWARD, FREE_CHAT_PER_DAY, need, powKey } from '../game/data';
-import { Game, inDen, RATION_MS, RATION_TO, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
+import { Game, inDen, HEARTS, heartsOf, nextHeartAt, RATION_MS, RATION_TO, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
 import { petSvg, eggSvg, backdrop, stagePhoto, stateFilter, fightPhoto, kinoMedia, kinoStill, upgrade3D } from './art';
 import { closeupRibbons, rackSvg, fightRibbons, badgeShelf, newHonors } from './honors';
 import { audio } from './audio';
@@ -415,7 +415,7 @@ function renderBelow() {
   for (const id of ['sparb', 'forageb', 'rankedb', 'trainb']) if (den) $(id).disabled = true;
   $('breedb').textContent = p.lvl >= BREED_LVL ? (p.rest > 0 ? `Resting ${Math.ceil(p.rest / 60)}h` : 'Breed') : 'Breed: unlocks at Lv 20'; $('breedb').disabled = p.lvl < BREED_LVL || p.rest > 0; $('breedb').hidden = p.lvl < BREED_LVL;
   $('studb').hidden = p.lvl < BREED_LVL; $('studb').textContent = p.stud ? 'Open to other keepers: on' : 'Open to other keepers: off'; $('studb').dataset.on = p.stud ? '0' : '1';
-  $('stat').textContent = ['Next: ' + nextMilestone(p).replace(': ', ', '), `Gen ${p.gen || 1} of the ${p.line || p.name} line`, p.wounds ? `${p.wounds} wound${p.wounds > 1 ? 's' : ''}` : '', p.rest > 0 ? `resting ${Math.ceil(p.rest / 60)}h` : '', ko ? `knocked out, wakes in ${Math.floor(Math.ceil(koLeft / 6e4) / 60)}h ${Math.ceil(koLeft / 6e4) % 60}m` : '', p.ancestor ? `spirit of ${p.ancestor}` : ''].filter(Boolean).join(' · ');
+  $('stat').textContent = [heartLine(p), 'Next: ' + nextMilestone(p).replace(': ', ', '), `Gen ${p.gen || 1} of the ${p.line || p.name} line`, p.wounds ? `${p.wounds} wound${p.wounds > 1 ? 's' : ''}` : '', p.rest > 0 ? `resting ${Math.ceil(p.rest / 60)}h` : '', ko ? `knocked out, wakes in ${Math.floor(Math.ceil(koLeft / 6e4) / 60)}h ${Math.ceil(koLeft / 6e4) % 60}m` : '', p.ancestor ? `spirit of ${p.ancestor}` : ''].filter(Boolean).join(' · ');
 }
 
 /** Energy and finisher charge, shown inside each fighter's health card on the fight screen. */
@@ -428,13 +428,28 @@ function fightPanel(b, p) {
   const turn = `<b>Turn ${Math.min(b.turn, b.maxTurns || 12)} of ${b.maxTurns || 12}</b>`;
   const tag = b.kind === 'tourney' ? '<span class="deathtag">Death match</span> ' : '';
   // One bold clue per turn instead of paragraphs: the most useful thing to look at right now.
-  const read = `<p class="ftip">${fightTip(b)}</p>${b.turn <= 1 ? fightRibbons(b.me, o) : ''}`;
+  const big = b.kind === 'ranked' || b.kind === 'tourney';
+  const read = `<p class="ftip">${fightTip(b)}</p>${b.turn <= 1 ? (big ? taleOfTape(b) : '') + fightRibbons(b.me, o) : ''}`;
   const rv = R && (ph === 'reveal' || ph === 'over') ? `<div class="reveal">${R.log.slice(0, 4).map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
   if (ph === 'over') return `${rv}<div class="confirm"><h3>${b.over === 'win' ? `${esc(p.name)} wins!` : b.over === 'dead' ? `${esc(b.me.name)} has fallen` : b.soft ? `${esc(b.me.name)} is worn out` : `${esc(b.me.name)} is knocked out`}</h3><p>${esc(b.result || '')}</p><div class="actions"><button class="btn" data-act="home">Back to the meadow</button></div></div>`;
   if (ph === 'reveal') return `<p class="note fline">${tag}${turn}</p>${rv}`;
   if (ph === 'wait') return `<p class="note fline">${tag}${turn}</p><div class="confirm"><h3>Locked in${FT.locked && FT.locked.m !== '?' ? ': ' + esc(moveLabel(b.me, FT.locked.m)) : ''}</h3><p id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</p></div>`;
   const started = Date.now() >= FT.start;
   return `<div class="fturn">${tag}${turn}<div class="ftimer"><b id="ftimer"></b></div><span id="fsecs"></span><span id="fopp" class="fopp">${oppLocked() ? 'Rival ✔' : 'Rival …'}</span></div>${read}<div class="moves">${b.moves.filter(x => x.m !== 'finish' || !x.why).map(x => { const tip = MOVE_TIP[x.m] || (x.m === 'elder' ? ELD[p.sp][1] : x.m === 'finish' ? 'Unstoppable: can\'t be dodged, pierces guard.' : POW[powKey(p)]?.[1] || ''), wait = x.why && /Ready in (\d+)/.exec(x.why)?.[1]; return `<button class="move${x.m === 'finish' ? ' finish' : ''}${!x.why && MOVE_BEATS[x.m]?.includes(o.hist?.[o.hist.length - 1]) ? ' good' : ''}" data-move="${x.m}" ${x.why || !started ? 'disabled' : ''} title="${esc(`${x.name}: ${tip}${x.cost ? ` (${x.cost} energy)` : ''}${x.why ? ' · ' + x.why : ''}`)}" aria-label="${esc(`${x.name}, ${x.cost ? x.cost + ' energy' : 'free'}${x.why ? ', ' + x.why : ''}`)}"><span class="mi" aria-hidden="true">${MOVE_ICON[x.m] || '✨'}</span><span class="mn">${esc(x.name)}</span>${x.cost ? `<i class="mc">${x.cost}</i>` : ''}${wait ? `<i class="mw">${wait}</i>` : ''}</button>`; }).join('')}</div><div class="frow"><details class="fhelp"><summary>How moves work</summary><p>⚡ beats 💨 · 🛡️ blocks ⚡ · 🌀 breaks 🛡️ · 💨 beats 💥 and 🌀 · 💥 beats ⚡ and 🌀. Glowing moves beat the rival's last move. Win 3 turns to unlock a 🔥 finisher.</p></details><button class="giveup" data-fight="forfeit">Give up</button></div>`;
+}
+/** Before a ranked or tournament fight: both Kinos' records side by side, like a boxing weigh-in. */
+function taleOfTape(b) {
+  const A = b.me.tape, B = b.opp.tape;
+  if (!A && !B) return '';
+  const row = (label, a, c, better) => `<div><b class="${better === 1 ? 'up' : ''}">${a}</b><span>${label}</span><b class="${better === -1 ? 'up' : ''}">${c}</b></div>`;
+  const cmp = (x, y, lowWins = false) => x === y || x == null || y == null ? 0 : (lowWins ? x < y : x > y) ? 1 : -1;
+  const v = (t, k) => t ? t[k] : null, show = (t, k) => t ? t[k] : '–';
+  return `<div class="tape"><div class="tape-h"><b>${esc(b.me.name)}</b><span>Tale of the tape</span><b>${esc(b.opp.name)}</b></div>${[
+    row('Record', A ? `${A.w}–${A.l}` : 'New', B ? `${B.w}–${B.l}` : 'New', 0),
+    row('Knockouts', show(A, 'kos'), show(B, 'kos'), cmp(v(A, 'kos'), v(B, 'kos'))),
+    row('Avg turns', show(A, 'avg'), show(B, 'avg'), cmp(v(A, 'avg'), v(B, 'avg'), true)),
+    (v(A, 'slays') || v(B, 'slays') || v(A, 'titles') || v(B, 'titles')) ? row('Titles · slain', `${show(A, 'titles')} · ${show(A, 'slays')}`, `${show(B, 'titles')} · ${show(B, 'slays')}`, 0) : '',
+  ].join('')}</div>`;
 }
 /** One short clue for this turn, the most useful first, so the keeper always knows what to look at. */
 function fightTip(b) {
@@ -535,6 +550,40 @@ function renderSide() {
   $('graves').innerHTML = S.graves.map(g => `<li><time>${g.cause === 'ran away' ? 'Lost' : g.cause === 'legend' ? 'Legend' : 'Grave'}</time><span><b>${esc(g.name)}</b>, ${esc(g.kind)}, level ${g.lvl}. ${esc(g.epitaph)}</span></li>`).join('');
   $('fast').checked = !!S.fast;
 }
+// Leaderboards: real keepers only, refreshed by the server every few minutes.
+let BOARDS = null, BLAST = 0, BTAB = localStorage.getItem('kinorix-board') || 'champions', BBAND = -1;
+function loadBoards(force = false) {
+  if (!force && Date.now() - BLAST < 120000) return;
+  BLAST = Date.now();
+  api('boards').then(d => { BOARDS = d.boards; renderBoards(); }).catch(() => {});
+}
+const BTABS = [['champions', '👑 Champions'], ['ladder', '🪜 Ranked'], ['fastest', '⚡ Fastest'], ['bloodlines', '🧬 Bloodlines']];
+function renderBoards() {
+  const el = $('boards'); if (!el || !S) return;
+  const B = BOARDS, mine = new Set(allPets(S).map(p => p.id));
+  const kind = x => speciesName({ sp: x.sp, stage: x.stage || 0, branch: x.branch });
+  const who = x => `<span><b>${esc(x.name)}</b>${x.champ ? ' 👑' : ''}${x.alive === false ? ' 🪦' : ''}<small>${esc(x.keeper)} · ${esc(kind(x))} · Lv ${x.lvl}</small></span>`;
+  const li = (i, x, v) => `<li class="${mine.has(x.id) ? 'me' : ''}${x.alive === false ? ' dead' : ''}"><b class="n">${i + 1}</b>${who(x)}<span class="v">${v}</span></li>`;
+  const empty = m => `<p class="note">${m}</p>`;
+  let body = '', info = '';
+  if (!B) body = empty('Loading…');
+  else if (BTAB === 'champions') {
+    info = 'Weekend titles first, then Kinos slain in death matches. 🪦 marks a Kino that has died.';
+    body = B.champions.length ? `<ol class="board">${B.champions.map((x, i) => li(i, x, `${[x.titles && `${x.titles}🏆`, x.slays && `${x.slays}☠️`, x.defenses && `${x.defenses}🛡️`].filter(Boolean).join(' ') || '–'}<small><br>${x.w}–${x.l}</small>`)).join('')}</ol>` : empty('No titles or slays yet. The first weekend champion goes here.');
+  } else if (BTAB === 'ladder') {
+    if (BBAND < 0) { const lv = S.pet?.lvl || 1; BBAND = Math.max(0, B.ladder.findIndex(l => lv >= l.lo && lv <= l.hi)); }
+    const L = B.ladder[BBAND] || B.ladder[0];
+    info = 'Ranked wins in each level band. Needs 3 ranked fights to show up.';
+    body = `<div class="btabs">${B.ladder.map((b, i) => `<button data-band="${i}" aria-pressed="${i === BBAND}">${b.label}</button>`).join('')}</div>` + (L.list.length ? `<ol class="board">${L.list.map((x, i) => li(i, x, `${x.rw}-${x.rl}${x.streak > 1 ? `<small><br>${x.streak} in a row</small>` : ''}`)).join('')}</ol>` : empty('Nobody in this band has 3 ranked fights yet.'));
+  } else if (BTAB === 'fastest') {
+    info = 'Quickest knockout in turns, then lowest average fight length. Needs 10 fights.';
+    body = B.fastest.length ? `<ol class="board">${B.fastest.map((x, i) => li(i, x, `${x.fast} turns<small><br>avg ${x.avg} · ${x.kos} KOs</small>`)).join('')}</ol>` : empty('No Kino has 10 fights with a knockout yet.');
+  } else {
+    info = 'Families by titles, slays and wins across every generation. Breed with their studs in the Kinos tab.';
+    body = B.bloodlines.length ? `<ol class="board">${B.bloodlines.map((L, i) => `<li><b class="n">${i + 1}</b><span><b>${esc(L.line)} line</b><small>${esc(L.keeper)} · ${L.members} Kino${L.members > 1 ? 's' : ''}, gen ${L.gen}${L.best ? ` · best ${esc(L.best.name)} Lv ${L.best.lvl}` : ''}</small></span><span class="v">${L.titles ? `${L.titles}🏆 ` : ''}${L.w}W<small><br>${L.slays} slays</small></span></li>`).join('')}</ol>` : empty('No bloodline has a win yet.');
+  }
+  el.innerHTML = `<h2>Leaderboards</h2><div class="btabs">${BTABS.map(([k, n]) => `<button data-board="${k}" aria-pressed="${k === BTAB}">${n}</button>`).join('')}</div><p class="note">${info}</p>${body}`;
+}
 const tfmt = t => new Date(t - SKEW).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 function renderTourney() {
   const el = $('tourney'); if (!el || !S) return;
@@ -574,10 +623,20 @@ function openCloseup() {
   d.innerHTML = `<button class="cu-x" data-ui="closeup-x" aria-label="Close">✕</button><div class="cu-pet">${kinoMedia(p, { alt: esc(p.name), style: stateFilter(st) ? `filter:${stateFilter(st)}` : '' })}</div><div class="cu-card"><div class="cu-head"><h2>${esc(p.name)}</h2><button class="btn" data-ui="snap">📸 Save photo</button></div><p class="note">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · Gen ${p.gen || 1} of the ${esc(p.line || p.name)} line${p.wounds ? ` · ${p.wounds} wound${p.wounds > 1 ? 's' : ''}` : ''}${p.champion ? ' · Champion' : ''}</p><p class="note">Record ${p.wins}–${p.losses}. ${traits.length ? traits.join(' · ') : 'No visible traits yet. They grow in as it levels up.'}</p><h3 class="cu-rib">Ribbons</h3>${closeupRibbons(p)}</div>`; upgrade3D(d);
   document.body.appendChild(d);
 }
+/** Hearts left before a lost spar knocks the Kino out, with the time until the next one refills. */
+function heartLine(p) {
+  const h = heartsOf(p, now()), at = nextHeartAt(p, now());
+  return '❤️'.repeat(h) + '🤍'.repeat(HEARTS - h) + (at ? ` next heart in ${Math.max(1, Math.ceil((at - now()) / 60000))}m` : '');
+}
+/** One line of fight record for the photo card: KOs, slays, titles and average fight length. */
+function recLine(p) {
+  const r = p.rec; if (!r || !r.f) return '';
+  return [r.titles && `${r.titles} title${r.titles > 1 ? 's' : ''}`, r.slays && `${r.slays} slain`, `${r.kos || 0} KO${r.kos === 1 ? '' : 's'}`, `avg ${Math.round((r.turns / r.f) * 10) / 10} turns`, r.best > 2 && `best streak ${r.best}`].filter(Boolean).join(' · ');
+}
 async function snapKino() {
   const p = S.pet; if (!p) return;
   const st = gst(p), F = "Fredoka,'Arial Rounded MT Bold',Nunito,Arial,sans-serif";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 400 500"><image href="${kinoStill(p)}" x="0" y="0" width="400" height="400" preserveAspectRatio="xMidYMax slice"${stateFilter(st) ? ` style="filter:${stateFilter(st)}"` : ''}/><rect y="400" width="400" height="100" fill="#36194a"/><text x="24" y="440" font-family="${F}" font-weight="700" font-size="26" fill="#fff">${esc(p.name)}</text><text x="24" y="468" font-family="${F}" font-size="14" fill="#e6d6f2">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · ${p.wins}–${p.losses}</text>${rackSvg(p, 376, 424)}<text x="376" y="476" text-anchor="end" font-family="${F}" font-weight="700" font-size="16" fill="#ffc83d">Kinorix</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 400 500"><image href="${kinoStill(p)}" x="0" y="0" width="400" height="400" preserveAspectRatio="xMidYMax slice"${stateFilter(st) ? ` style="filter:${stateFilter(st)}"` : ''}/><rect y="400" width="400" height="100" fill="#36194a"/><text x="24" y="440" font-family="${F}" font-weight="700" font-size="26" fill="#fff">${esc(p.name)}</text><text x="24" y="468" font-family="${F}" font-size="14" fill="#e6d6f2">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · ${p.wins}–${p.losses}</text>${recLine(p) ? `<text x="24" y="489" font-family="${F}" font-size="12" fill="#c9b3dc">${esc(recLine(p))}</text>` : ''}${rackSvg(p, 376, 424)}<text x="376" y="476" text-anchor="end" font-family="${F}" font-weight="700" font-size="16" fill="#ffc83d">Kinorix</text></svg>`;
   // A picture drawn from an SVG can't load other files, so the Kino art goes in as data.
   let out = svg;
   for (const href of new Set([...svg.matchAll(/href="(\/art\/[^"]+)"/g)].map(m => m[1]))) {
@@ -594,6 +653,7 @@ async function snapKino() {
 }
 function setTab(t) {
   TAB = t; localStorage.setItem('kinorix-tab', t);
+  if (t === 'fight') loadBoards();
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.dataset.view === t));
   document.querySelectorAll('.tab').forEach(b => { if (b.dataset.tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   window.scrollTo(0, 0);
@@ -614,7 +674,7 @@ function renderHud() {
     const key = [dis, p.energy >= 20, p.energy >= 15, p.name, !!FIGHT].join();
     if (fh.dataset.k !== key) {
       fh.dataset.k = key;
-      fh.innerHTML = `<h2>Fight</h2><p class="note">${ko ? `${esc(p.name)} is knocked out. Wake it from Home.` : `Each fight costs ${esc(p.name)} 20 energy. Losing outside the tournament is only a knockout.`}</p><div class="hub"><button class="btn risk" data-fight="queue" ${dis || p.energy < 20 || FIGHT ? 'disabled' : ''}>Ranked<small>XP to 50</small></button><button class="btn" data-act="spar" ${dis || p.energy < 20 || FIGHT ? 'disabled' : ''}>Spar<small>XP to 15</small></button><button class="btn" data-ui="forage" ${dis || p.energy < 15 || FIGHT ? 'disabled' : ''}>Forage<small>find food</small></button></div>`;
+      fh.innerHTML = `<h2>Fight</h2><p class="note">${ko ? `${esc(p.name)} is knocked out. Wake it from Home.` : `Each fight costs ${esc(p.name)} 20 energy. ${heartLine(p)}: a lost spar or wild fight costs a heart, and only a loss with no hearts left knocks it out. Ranked losses knock out. Only the weekend tournament can kill.`}</p><div class="hub"><button class="btn risk" data-fight="queue" ${dis || p.energy < 20 || FIGHT ? 'disabled' : ''}>Ranked<small>XP to 50</small></button><button class="btn" data-act="spar" ${dis || p.energy < 20 || FIGHT ? 'disabled' : ''}>Spar<small>XP to 15</small></button><button class="btn" data-ui="forage" ${dis || p.energy < 15 || FIGHT ? 'disabled' : ''}>Forage<small>find food</small></button></div>`;
     }
   }
 }
@@ -624,7 +684,7 @@ const resetUi = () => { FOOD = TRAIN = REGPICK = BREED = false; };
 
 /* ---------------- input ---------------- */
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-tab],[data-act],[data-ui],[data-move],[data-fight],[data-tour],[data-pick],[data-breed],[data-hatchegg],[data-switch],[data-food],[data-drill],[data-buy],[data-pack],[data-claimq],[data-claimc],[data-warm],[data-region]');
+  const t = e.target.closest('[data-tab],[data-act],[data-ui],[data-move],[data-fight],[data-tour],[data-pick],[data-breed],[data-hatchegg],[data-switch],[data-food],[data-drill],[data-buy],[data-pack],[data-claimq],[data-claimc],[data-warm],[data-region],[data-board],[data-band]');
   if (!t || !S) return;
   const d = t.dataset;
   if (d.tab) return setTab(d.tab);
@@ -642,6 +702,8 @@ document.addEventListener('click', async e => {
   if (d.drill) { resetUi(); return act('train', { drill: d.drill }); }
   if (d.move) return lockMove(d.move);
   if (d.fight) { resetUi(); sceneKey = ''; return fightPost(d.fight); }
+  if (d.board) { BTAB = d.board; localStorage.setItem('kinorix-board', BTAB); renderBoards(); return; }
+  if (d.band) { BBAND = +d.band; renderBoards(); return; }
   if (d.tour) {
     if (d.tour === 'open') { TENTER = true; renderTourney(); return; }
     if (d.tour === 'cancel') { TENTER = false; renderTourney(); return; }

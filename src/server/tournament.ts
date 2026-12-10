@@ -168,6 +168,8 @@ async function runTitle(T: Tourney, now: number) {
 async function crown(T: Tourney, E: Entry | null, streak: number, keep?: Champ) {
   const c: Champ = keep ? { ...keep, streak } : { uid: E!.uid, petId: E!.petId, name: E!.name, keeper: E!.keeper, sp: E!.sp, lvl: E!.lvl, streak, since: T.week };
   for (let i = 0; i < 4; i++) { const cur = await store.kvGet('champion'); if (await store.kvPut('champion', c, cur ? cur.version : 0)) break; }
+  // The pet's fight record keeps titles won and defenses, for its profile and the champions board.
+  await run(c.uid, g => { const p = [g.S.pet, ...g.S.roster].find((x: any) => x && x.id === c.petId); if (p) { p.rec = p.rec || {}; if (keep) p.rec.defenses = (p.rec.defenses || 0) + 1; else p.rec.titles = (p.rec.titles || 0) + 1; } }).catch(() => {});
   await stipend(c);
 }
 async function stipend(c: Champ) {

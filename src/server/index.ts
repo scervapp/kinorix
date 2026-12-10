@@ -12,6 +12,7 @@ import { petReply, aiEnabled } from './ai.js';
 import { awardHonors } from '../game/honors.js';
 import { initTournament, enter as tEnter, withdraw as tWithdraw, ready as tReady, view as tView, testFast as tTestFast, tickNow as tTick } from './tournament.js';
 import { makeStripe, payInfo, createCheckout, handleWebhook, checkReturn, type PayDeps } from './pay.js';
+import { boards } from './boards.js';
 import { initArena, dropStaleLive, fightView, queueView, joinQueue, leaveQueue, pollQueue, liveMove, liveQuit, liveView, rooms } from './arena.js';
 
 const PORT = +(process.env.PORT || 8787);
@@ -233,6 +234,11 @@ const server = http.createServer(async (req, res) => {
       }
       const o = await run(uid, function fightState(g) { g.advance(); });
       return send(res, 200, reply(o, uid));
+    }
+    if (url === '/api/boards' && req.method === 'GET') {
+      const ch = await store.kvGet('champion').catch(() => null);
+      const b = await boards(store, ch?.value).catch(e => { console.error('[boards]', e.message); return null; });
+      return send(res, 200, { boards: b });
     }
     if (url === '/api/tourney' && req.method === 'GET') {
       // If the game_kv table hasn't been created yet, the rest of the game keeps working.

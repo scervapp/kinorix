@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, freshState, clientView } from '../src/game/engine.js';
+import { Game, freshState, clientView, HEARTS, HEART_MS, heartsOf, nextHeartAt } from '../src/game/engine.js';
 
 const T0 = Date.UTC(2026, 11, 8, 15);
 const play = (S: any, k: string, a: any = {}, at = T0, ctx: any = {}) => { const g = new Game(S, { now: at, testTools: true, ...ctx }); g.act(k, a); return g; };
@@ -51,7 +51,7 @@ test('neglect for days kills a pet and leaves a grave', () => {
   assert.equal(g.epitaphs.length, 1);
 });
 
-test('spar to the end: both sides pick, the loser is knocked out, never killed', () => {
+test('spar to the end: both sides pick, the loser loses a heart, never dies', () => {
   const S = freshState(T0);
   play(S, 'hatch', { sp: 'ember', name: 'Blaze' });
   play(S, 'tlvl'); S.pet.energy = 100; // knockouts start at level 5; younger Kinos only get tired
@@ -65,7 +65,7 @@ test('spar to the end: both sides pick, the loser is knocked out, never killed',
   assert.ok(S.battle.turn <= 13);
   assert.equal(S.pet.wins + S.pet.losses, 1);
   assert.equal(S.pet.status, 'alive');
-  if (S.battle.over === 'lose') { assert.ok(S.pet.koUntil > t); assert.equal(S.pet.wounds, 1); }
+  if (S.battle.over === 'lose') { assert.ok(!(S.pet.koUntil > t), 'a first lost spar costs a heart, not a knockout'); assert.equal(S.pet.hearts, HEARTS - 1); }
   play(S, 'home', {}, t);
   assert.equal(S.battle, null);
 });
@@ -182,4 +182,15 @@ test('neglect safety: survives about 2 days alone, den pauses needs, free ration
   const g = new Game(F, { now: T0 }); g.fightEnd(F.pet, false, F.battle);
   assert.ok(!(F.pet.koUntil > T0), 'a young Kino is not knocked out by a lost spar'); assert.equal(F.pet.wounds || 0, 0);
   for (let i = 0; i < 30; i++) { const X = fresh(); new Game(X, { now: T0 }).startFight(X.pet, 'spar'); assert.notEqual(X.battle.opp.sp, 'pud', 'no element-edge rivals for young Kinos'); }
+});
+
+test('hearts: lost spars cost a heart, a loss with none left knocks out, hearts refill over time', () => {
+  const S = freshState(T0); play(S, 'hatch', { sp: 'ember', name: 'Blaze' }); play(S, 'tlvl');
+  const lose = (t: number) => { const g = new Game(S, { now: t }); S.pet.energy = 100; S.pet.koUntil = 0; g.startFight(S.pet, 'spar'); g.fightEnd(S.pet, false, S.battle); const B = S.battle; S.battle = null; return B; };
+  for (let i = 0; i < HEARTS; i++) { const B = lose(T0 + i * 60000); assert.ok(B.soft); assert.ok(!(S.pet.koUntil > T0 + i * 60000)); }
+  assert.equal(heartsOf(S.pet, T0 + (HEARTS - 1) * 60000), 0);
+  const tk = T0 + HEARTS * 60000, B = lose(tk); assert.ok(!B.soft); assert.ok(S.pet.koUntil > tk, 'no hearts left: knocked out');
+  assert.equal(heartsOf(S.pet, T0 + HEART_MS + 1000), 1, 'one heart back after the refill time');
+  assert.equal(heartsOf(S.pet, T0 + HEARTS * HEART_MS + 1000), HEARTS);
+  assert.ok(nextHeartAt(S.pet, T0 + 1000) > T0 + 1000);
 });

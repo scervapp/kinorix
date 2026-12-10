@@ -23,6 +23,8 @@ export interface Store {
   publishPets(uid: string, rows: PubPet[]): Promise<void>;
   defenders(uid: string, lvl: number, limit: number): Promise<PubPet[]>;
   studs(uid: string, limit: number): Promise<PubPet[]>;
+  /** Every published Kino (alive or not), newest first, for leaderboards. */
+  allPublic(limit: number): Promise<PubPet[]>;
   logEvents(rows: { user_id: string; pet_id: string | null; type: string; data: any }[]): Promise<void>;
   ledger(rows: { user_id: string; delta: number; balance: number; reason: string }[]): Promise<void>;
   snapshot(uid: string, state: any, version: number): Promise<void>;
@@ -86,6 +88,10 @@ export class SupabaseStore implements Store {
     const r = await this.db.from('public_pets').select('*').eq('alive', true).eq('stud', true).neq('owner_id', uid).order('updated_at', { ascending: false }).limit(limit);
     return this.ok(r, 'studs') as PubPet[];
   }
+  async allPublic(limit: number) {
+    const r = await this.db.from('public_pets').select('*').order('updated_at', { ascending: false }).limit(limit);
+    return this.ok(r, 'allPublic') as PubPet[];
+  }
   async logEvents(rows: any[]) { if (rows.length) this.ok(await this.db.from('event_log').insert(rows), 'events'); }
   async ledger(rows: any[]) { if (rows.length) this.ok(await this.db.from('coin_ledger').insert(rows), 'ledger'); }
   async snapshot(uid: string, state: any, version: number) { this.ok(await this.db.from('state_history').insert({ user_id: uid, state, version }), 'snapshot'); }
@@ -140,6 +146,7 @@ export class MemoryStore implements Store {
   async publishPets(_uid: string, rows: PubPet[]) { for (const r of rows) this.d.pets[r.pet_id] = { ...r, updated_at: new Date().toISOString() }; this.flush(); }
   async defenders(uid: string, lvl: number, limit: number) { return Object.values(this.d.pets).filter(p => p.alive && p.owner_id !== uid && p.lvl >= lvl - 3 && p.lvl <= lvl + 3).slice(0, limit); }
   async studs(uid: string, limit: number) { return Object.values(this.d.pets).filter(p => p.alive && p.stud && p.owner_id !== uid).slice(0, limit); }
+  async allPublic(limit: number) { return Object.values(this.d.pets).slice(0, limit); }
   async logEvents(rows: any[]) { this.d.events.push(...rows.map(r => ({ ...r, created_at: new Date().toISOString() }))); this.flush(); }
   async ledger(rows: any[]) { this.d.ledger.push(...rows); this.flush(); }
   async kvGet(key: string) { const kv = ((this.d as any).kv ||= {}); return kv[key] ? structuredClone(kv[key]) : null; }

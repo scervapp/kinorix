@@ -27,7 +27,7 @@ export interface Fighter {
   genes?: any; hist: string[]; rib?: { id: string; n: number }[];
   /** Times this fight the Kino read the rival's move (capped at FOCUS_MAX); dm scales its damage (shorter spars). */
   focus?: number; dm?: number; counter?: boolean; turns?: number; rattled?: number;
-  off: number; def: number; agi: number; foc: number; nHit?: number; nBlock?: number; nDodge?: number;
+  off: number; def: number; agi: number; foc: number; nHit?: number; nBlock?: number; nDodge?: number; nSlip?: number; tDodge?: number; tGuard?: number; finKO?: boolean; tape?: Tape | null;
 }
 
 /** Turn when sudden heat starts, and the damage multiplier on a given turn. */
@@ -35,6 +35,12 @@ export const HEAT_TURN = 6;
 export const heatMult = (turn: number) => (turn >= HEAT_TURN ? 1 + 0.2 * (turn - HEAT_TURN + 1) : 1);
 /** Effective bond (trust minus resentment) at which a Kino starts every fight with one finisher charge. */
 export const BOND_FOCUS = 75;
+/** The tale of the tape: a short fight record both keepers see before a ranked or tournament fight. */
+export interface Tape { w: number; l: number; kos: number; avg: number; slays: number; titles: number; streak: number }
+export function tapeOf(p: any): Tape | null {
+  const r = p.rec; if (!r || !r.f) return null;
+  return { w: r.w || 0, l: r.l || 0, kos: r.kos || 0, avg: Math.round(((r.turns || 0) / r.f) * 10) / 10, slays: r.slays || 0, titles: r.titles || 0, streak: r.streak || 0 };
+}
 /** Build a fighter from a pet (own, rival, wild or another keeper's). */
 export function makeFighter(p: any, o: { home?: boolean; grudge?: number; slot?: 'sig' | 'elder' } = {}): Fighter {
   const role = ROLE[p.sp] || ({ hp: 1 } as any);
@@ -46,7 +52,7 @@ export function makeFighter(p: any, o: { home?: boolean; grudge?: number; slot?:
     trust: p.trust ?? 50, bold: p.bold ?? 50, resent: p.resent || 0, hunger: p.hunger ?? 80, wounds,
     hp, max, en: EN_START, cd: 0, elderUsed: false, slot: o.slot || ((p.stage || 0) >= 2 ? 'elder' : 'sig'),
     burn: 0, poison: 0, regen: 0, thorns: 0, murk: false, stun: false, root: false, stagger: false, lastDodge: false, hitTaken: 0,
-    home: o.home, grudge: o.grudge, genes: p.genes, hist: [], rib: p.rib || topRibbons(p), ...statsOf(p), nHit: 0, nBlock: 0, nDodge: 0,
+    home: o.home, grudge: o.grudge, genes: p.genes, hist: [], rib: p.rib || topRibbons(p), ...statsOf(p), nHit: 0, nBlock: 0, nDodge: 0, tape: tapeOf(p),
     focus: clamp((p.trust ?? 50) - 5 * (p.resent || 0)) >= BOND_FOCUS ? 1 : 0, // a deep bond starts the fight one charge into the finisher
   };
 }
@@ -187,7 +193,7 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
     if (a.murk) { a.murk = false; if (rng() < 0.7) { log.push(`${a.name} misses in the murk.`); fx.push({ on: side(d), k: 'miss' }); return 0; } }
     if (sd.evade) { log.push(`${d.name} rides the wind out of reach.`); fx.push({ on: side(d), k: 'dodge' }); return 0; }
     if (sd.dodge && !opts.noDodge && kind !== 'quick') { log.push(`${d.name} dodges ${a.name}'s ${moveName(a, kind).toLowerCase()}.`); fx.push({ on: side(d), k: 'dodge' }); d.nDodge = (d.nDodge || 0) + 1; counter(d, a); return 0; }
-    if (!sd.guard && !sd.dodge && !opts.pierce && (d.agi || 0) > 0 && rng() < slipChance(d.agi)) { log.push(`${d.name} slips the hit. Agility!`); fx.push({ on: side(d), k: 'note', t: '💨 SLIPS!' }); d.nDodge = (d.nDodge || 0) + 1; return 0; }
+    if (!sd.guard && !sd.dodge && !opts.pierce && (d.agi || 0) > 0 && rng() < slipChance(d.agi)) { log.push(`${d.name} slips the hit. Agility!`); fx.push({ on: side(d), k: 'note', t: '💨 SLIPS!' }); d.nSlip = (d.nSlip || 0) + 1; return 0; }
     let dm = heat * statMult(a.off || 0, d.def || 0) * base(a) * mult * (0.9 + rng() * 0.2) * (a.grudge || 1) * (ra.atk || 1) * (rd.def || 1) * (a.home ? 1.15 : 1) * (a.dm || 1);
     let tail = '', crit = false, sup = false;
     if (adv(a.sp, d.sp)) { dm *= 1.25; tail = ' Super effective!'; sup = true; } else if (adv(d.sp, a.sp)) dm *= 0.8;
@@ -244,6 +250,7 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
       case 'finish': {
         a.focus = 0; log.push(`${a.name} unleashes ${moveName(a, 'finish')}!`);
         hit(a, d, 2.6, m, { noDodge: true, pierce: true });
+        if (d.hp <= 0) a.finKO = true;
         break;
       }
       case 'elder': {
@@ -296,6 +303,7 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
     }
     if (f.thorns > 0) f.thorns--;
     f.lastDodge = m === 'dodge';
+    if (m === 'dodge') f.tDodge = (f.tDodge || 0) + 1; else if (m === 'guard') f.tGuard = (f.tGuard || 0) + 1;
     if (m !== 'sig' && f.cd > 0) f.cd--;
     f.en = Math.min(EN_MAX, f.en + EN_GAIN + (heat > 1 ? 1 : 0));
     if (f.rattled) f.rattled--;

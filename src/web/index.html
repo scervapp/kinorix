@@ -92,6 +92,9 @@ p.note.fread{margin:4px 0 0;font-size:12px;color:#f2eaf6;opacity:1}
 .tbox{background:light-dark(#fbeef0,#3a1f28);border-radius:14px;padding:10px 12px;margin:10px 0}
 .tbox.warn{border:2px solid #c23a3f}
 .bracket{display:grid;gap:6px;margin:6px 0 10px}.bracket div{font-size:14px}
+.tape{margin:4px 0;padding:6px 10px;border-radius:12px;background:rgba(0,0,0,.4);border:1px solid rgba(255,200,61,.35);font-size:13px;color:#f3eaff}.tape>div{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;line-height:1.35}.tape>div>b:first-child{text-align:left}.tape>div>b:last-child{text-align:right}.tape>div>span{color:#c9b3dc;font-size:12px;text-align:center}.tape .tape-h span{color:#ffc83d;font-weight:700;text-transform:uppercase;letter-spacing:.06em;font-size:11px}.tape .tape-h b{color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tape b.up{color:#7ee08a}
+.btabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 8px}.btabs button{font:inherit;font-size:13px;padding:6px 10px;border-radius:99px;border:1px solid var(--line,#333);background:transparent;color:inherit;cursor:pointer}.btabs button[aria-pressed=true]{background:var(--accent,#f6a24a);color:#111;border-color:transparent;font-weight:700}
+.board{list-style:none;margin:0;padding:0;display:grid;gap:4px}.board li{display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:center;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.04);font-size:14px}.board li.me{outline:1px solid var(--accent,#f6a24a)}.board li b.n{opacity:.6;text-align:right}.board li small{display:block;opacity:.65;font-size:12px}.board li .v{text-align:right;font-weight:700;white-space:nowrap}.board li .v small{font-weight:400}.board li.dead{opacity:.6}
 .deathtag{display:inline-block;background:#5b1f2a;color:#ffd9de;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .btn{min-height:46px;padding:0 18px;border:0;border-radius:999px;background:var(--sun);color:#2a1238;font-weight:700;cursor:pointer;box-shadow:0 4px 0 var(--sunD);flex:1 1 auto}
@@ -332,6 +335,7 @@ details.fread[open] summary{white-space:normal}
     <section class="panel" id="fightHub"></section>
     <p class="note discordnudge"><a href="https://discord.gg/FWtSCGftmx" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.3 5.3A16.6 16.6 0 0015.2 4l-.5 1a15.3 15.3 0 00-5.4 0L8.8 4a16.6 16.6 0 00-4.1 1.3C2.1 9.2 1.4 13 1.7 16.7a16.7 16.7 0 005.1 2.6l1.1-1.7a10.8 10.8 0 01-1.7-.8l.4-.3a11.9 11.9 0 0010.8 0l.4.3c-.5.3-1.1.6-1.7.8l1.1 1.7a16.6 16.6 0 005.1-2.6c.4-4.3-.7-8-3-11.4zM8.7 14.5c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2z"/></svg> Get round reminders and results on Discord</a></p>
     <section class="panel" id="tourney"></section>
+    <section class="panel" id="boards"></section>
   </section>
   <section class="view" data-view="kinos">
     <section class="panel" id="roster"></section>

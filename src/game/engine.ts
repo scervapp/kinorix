@@ -26,6 +26,26 @@ export const DEN_MS = 48 * 3600e3, DEN_COOLDOWN_MS = 3 * 864e5;
 export const RATION_MS = 8 * 3600e3, RATION_TO = 40;
 /** Below this level a lost spar only tires a Kino out (no wound, no knockout), and rivals never have the element edge. */
 export const GENTLE_SPAR_LVL = 5;
+/** Hearts: losing a spar or wild fight costs one instead of a knockout. Only a loss with none left knocks the Kino out. */
+export const HEARTS = 6, HEART_MS = 15 * 60000;
+/** Hearts right now, counting the ones that refilled since they were last spent. */
+export function heartsOf(p: any, now: number) {
+  if (p.hearts == null || p.hearts >= HEARTS) return HEARTS;
+  return Math.min(HEARTS, p.hearts + Math.floor(Math.max(0, now - (p.heartAt || 0)) / HEART_MS));
+}
+/** When the next heart refills (0 when full). */
+export function nextHeartAt(p: any, now: number) {
+  const h = heartsOf(p, now); if (h >= HEARTS) return 0;
+  const done = Math.floor(Math.max(0, now - (p.heartAt || 0)) / HEART_MS);
+  return (p.heartAt || 0) + (done + 1) * HEART_MS;
+}
+/** Spend a heart, keeping the refill clock running from the right place. */
+export function spendHeart(p: any, now: number) {
+  const h = heartsOf(p, now);
+  if (h >= HEARTS) p.heartAt = now;
+  else p.heartAt = (p.heartAt || 0) + Math.floor(Math.max(0, now - (p.heartAt || 0)) / HEART_MS) * HEART_MS;
+  p.hearts = h - 1;
+}
 export const inDen = (S: State, now: number) => !!S.den && now < S.den.until;
 const casualThink = () => Math.round(700 + Math.random() * 900);
 export type Pet = any;
@@ -516,6 +536,13 @@ export class Game {
       this.log(`${p.name} lost a spar to ${vs} and is worn out, but unhurt.`);
       txt = `${p.name} is worn out but unhurt. Until level ${GENTLE_SPAR_LVL}, losing a spar never knocks a Kino out.`;
       this.ev('spar_loss_soft', p, { by: vs });
+    } else if ((B.kind === 'spar' || B.kind === 'wild') && heartsOf(p, this.now) > 0) {
+      spendHeart(p, this.now);
+      const h = p.hearts;
+      p.losses++; B.soft = true; B.hearts = h; p.mood = clamp(p.mood - 4); p.energy = Math.max(0, p.energy - 10); this.addXp(p, 6, cap); S.coins += 2;
+      this.log(`${p.name} lost to ${vs} and lost a heart (${h} left).`);
+      txt = h ? `${p.name} is worn out and lost a heart. ${h} heart${h > 1 ? 's' : ''} left before a loss knocks it out. Hearts refill one every ${HEART_MS / 60000} minutes.` : `${p.name} is worn out and lost its last heart. Lose again before one refills and it gets knocked out.`;
+      this.ev('spar_loss_soft', p, { by: vs, hearts: h });
     } else {
       p.losses++; p.mood = clamp(p.mood - 8); this.addXp(p, 6, cap); S.coins += 2;
       p.wounds = Math.min(3, (p.wounds || 0) + 1); p.woundT = 0; p.koUntil = this.now + KO_MS;
@@ -523,10 +550,11 @@ export class Game {
       txt = B.blood && B.underdog ? `${p.name} was knocked out, not killed: it was far below ${o.name}'s level, so underdog protection kept it alive. It is out of the tournament.` : B.blood ? `${p.name} was knocked out, not killed, because your connection dropped for most of the fight. It is out of the tournament.` : `It took a wound and will wake in about 4 hours, or sooner with a wound salve or a wake-up.`;
       this.ev('knockout', p, { by: vs, kind: B.kind });
     }
+    recordFight(p, B, win, this.now);
     if (p.status === 'alive') {
       // Stats grow from what the Kino actually did in the fight: clean hits, blocks, and dodges or slips.
       const me = B.me || {}, grew: string[] = [];
-      for (const [k, n] of [['off', me.nHit], ['def', me.nBlock], ['agi', me.nDodge]] as [StatKey, number][]) if (n) { const g = gainStat(p, k, Math.min(1, n * 0.25)); if (g) grew.push(`+${g} ${STAT_NAME[k]}`); }
+      for (const [k, n] of [['off', me.nHit], ['def', me.nBlock], ['agi', (me.nDodge || 0) + (me.nSlip || 0)]] as [StatKey, number][]) if (n) { const g = gainStat(p, k, Math.min(1, n * 0.25)); if (g) grew.push(`+${g} ${STAT_NAME[k]}`); }
       if (grew.length) { txt += ` ${p.name} grew: ${grew.join(', ')}.`; this.log(`${p.name} grew from the fight: ${grew.join(', ')}.`); }
     }
     B.result = txt; this.say(txt, 8000);
@@ -811,8 +839,22 @@ export const epitaphPrompt = (g: any, why: string) =>
   `Write a two-sentence gravestone epitaph for a virtual pet (a creature called a Kino). Name: ${g.name}. Species: ${g.kind}. Level ${g.lvl}. Generation ${g.gen} of the ${g.line} bloodline. It ${why}. Memories: ${(g.mem || []).join(' | ') || 'none'}. Warm, a little sad, specific to the memories. Plain text only, no quotes.`;
 
 /** Public snapshot of a Kino, used by other players for arena fights and breeding. */
+/** A Kino's fight record for profiles and leaderboards. f/w/l = all fights; rw/rl = ranked and tournament. */
+export const emptyRec = () => ({ f: 0, w: 0, l: 0, rw: 0, rl: 0, turns: 0, fast: 0, kos: 0, fin: 0, slays: 0, dodge: 0, dodgeT: 0, block: 0, blockT: 0, streak: 0, best: 0, titles: 0 });
+export function recordFight(p: Pet, B: any, win: boolean, now = Date.now()) {
+  const r = (p.rec = { ...emptyRec(), ...(p.rec || {}) }), me = B.me || {}, o = B.opp || {}, turns = Math.max(1, (B.turn || 2) - 1);
+  const ranked = B.kind === 'ranked' || B.kind === 'tourney';
+  r.f++; r.turns += turns; if (win) r.w++; else r.l++;
+  if (ranked) { if (win) r.rw++; else r.rl++; }
+  const ko = win && (o.hp ?? 1) <= 0;
+  if (ko) { r.kos++; if (!r.fast || turns < r.fast) r.fast = turns; if (me.finKO) r.fin++; }
+  if (win && B.blood && B.oppDied) r.slays++;
+  r.dodge += me.nDodge || 0; r.dodgeT += me.tDodge || 0; r.block += me.nBlock || 0; r.blockT += me.tGuard || 0;
+  r.streak = win ? r.streak + 1 : 0; r.best = Math.max(r.best, r.streak); r.at = now;
+  return r;
+}
 export function publicPet(p: Pet) {
-  return { id: p.id, name: p.name, sp: p.sp, lvl: p.lvl, stage: p.stage, branch: p.branch, power: p.power, st: p.st, stHead: p.stHead, trust: Math.round(effTrust(p)), genes: p.genes, bold: p.bold, play: p.play, wounds: p.wounds || 0, wins: p.wins, losses: p.losses, gen: p.gen || 1, line: p.line, rib: topRibbons(p) };
+  return { id: p.id, name: p.name, sp: p.sp, lvl: p.lvl, stage: p.stage, branch: p.branch, power: p.power, st: p.st, stHead: p.stHead, rec: p.rec, status: p.status, trust: Math.round(effTrust(p)), genes: p.genes, bold: p.bold, play: p.play, wounds: p.wounds || 0, wins: p.wins, losses: p.losses, gen: p.gen || 1, line: p.line, rib: topRibbons(p) };
 }
 /** What the client may see. Hides food likes the player hasn't discovered yet. */
 export function clientView(S: State) {
