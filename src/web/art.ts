@@ -26,7 +26,7 @@ export const FORMS = new Set<string>([
   ...KINDS.flatMap(k => [`${k}-base-1`, ...BRANCHES.flatMap(b => [5, 15, 30, 40, 50].map(l => `${k}-${b}-${l}`))]),
 ]);
 /** Flow clips per form, /art/clips/<form>-<clip>.mp4. idle loops; attack plays once in fights. */
-export const CLIPS: Record<string, string[]> = {};
+export const CLIPS: Record<string, string[]> = { 'ember-fierce-5': ['idle'] };
 export function formKey(k) {
   const st = Math.min(2, k.stage || 0), lv = k.lvl || 1;
   if (!st || !k.branch) return `${k.sp}-base-1`;
