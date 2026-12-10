@@ -27,7 +27,7 @@ export const FORMS = new Set<string>([
   ...KINDS.flatMap(k => [`${k}-base-1`, ...BRANCHES.flatMap(b => [5, 15, 30, 40, 50].map(l => `${k}-${b}-${l}`))]),
 ]);
 /** Flow clips per form, /art/clips/<form>-<clip>.mp4. idle loops; attack plays once in fights. */
-export const CLIPS: Record<string, string[]> = { 'air-base-1': ['idle'], 'air-fierce-15': ['idle'], 'air-fierce-30': ['idle'], 'air-fierce-40': ['idle'], 'air-fierce-5': ['idle'], 'air-fierce-50': ['idle'], 'air-gentle-15': ['idle'], 'air-gentle-30': ['idle'], 'air-gentle-40': ['idle'], 'air-gentle-5': ['idle'], 'air-gentle-50': ['idle'], 'air-wild-15': ['idle'], 'air-wild-30': ['idle'], 'air-wild-40': ['idle'], 'air-wild-5': ['idle'], 'air-wild-50': ['idle'], 'ember-base-1': ['idle'], 'ember-fierce-15': ['idle'], 'ember-fierce-30': ['idle'], 'ember-fierce-40': ['idle'], 'ember-fierce-5': ['idle'], 'ember-fierce-50': ['idle'], 'ember-gentle-15': ['idle'], 'ember-gentle-30': ['idle'], 'ember-gentle-40': ['idle'], 'ember-gentle-5': ['idle'], 'ember-gentle-50': ['idle'], 'ember-wild-15': ['idle'], 'ember-wild-30': ['idle'], 'ember-wild-40': ['idle'], 'ember-wild-5': ['idle'], 'ember-wild-50': ['idle'], 'moss-base-1': ['idle'], 'moss-fierce-15': ['idle'], 'moss-fierce-30': ['idle'], 'moss-fierce-40': ['idle'], 'moss-fierce-5': ['idle'], 'moss-fierce-50': ['idle'], 'moss-gentle-15': ['idle'], 'moss-gentle-30': ['idle'], 'moss-gentle-40': ['idle'], 'moss-gentle-5': ['idle'], 'moss-gentle-50': ['idle'], 'moss-wild-15': ['idle'], 'moss-wild-30': ['idle'], 'moss-wild-40': ['idle'], 'moss-wild-5': ['idle'], 'moss-wild-50': ['idle'], 'pud-base-1': ['idle'], 'pud-fierce-15': ['idle'], 'pud-fierce-30': ['idle'], 'pud-fierce-40': ['idle'], 'pud-fierce-5': ['idle'], 'pud-fierce-50': ['idle'], 'pud-gentle-15': ['idle'], 'pud-gentle-30': ['idle'], 'pud-gentle-40': ['idle'], 'pud-gentle-5': ['idle'], 'pud-gentle-50': ['idle'], 'pud-wild-15': ['idle'], 'pud-wild-30': ['idle'], 'pud-wild-40': ['idle'], 'pud-wild-5': ['idle'], 'pud-wild-50': ['idle'] };
+export const CLIPS: Record<string, string[]> = { 'air-base-1': ['idle', 'ko'], 'air-fierce-15': ['idle', 'ko'], 'air-fierce-30': ['idle'], 'air-fierce-40': ['idle'], 'air-fierce-5': ['idle', 'ko'], 'air-fierce-50': ['idle'], 'air-gentle-15': ['idle', 'ko'], 'air-gentle-30': ['idle'], 'air-gentle-40': ['idle'], 'air-gentle-5': ['idle', 'ko'], 'air-gentle-50': ['idle'], 'air-wild-15': ['idle', 'ko'], 'air-wild-30': ['idle'], 'air-wild-40': ['idle'], 'air-wild-5': ['idle', 'ko'], 'air-wild-50': ['idle'], 'ember-base-1': ['idle', 'ko'], 'ember-fierce-15': ['idle', 'ko'], 'ember-fierce-30': ['idle'], 'ember-fierce-40': ['idle'], 'ember-fierce-5': ['idle', 'ko'], 'ember-fierce-50': ['idle'], 'ember-gentle-15': ['idle', 'ko'], 'ember-gentle-30': ['idle'], 'ember-gentle-40': ['idle'], 'ember-gentle-5': ['idle', 'ko'], 'ember-gentle-50': ['idle'], 'ember-wild-15': ['idle', 'ko'], 'ember-wild-30': ['idle'], 'ember-wild-40': ['idle'], 'ember-wild-5': ['idle', 'ko'], 'ember-wild-50': ['idle'], 'moss-base-1': ['idle', 'ko'], 'moss-fierce-15': ['idle', 'ko'], 'moss-fierce-30': ['idle'], 'moss-fierce-40': ['idle'], 'moss-fierce-5': ['idle', 'ko'], 'moss-fierce-50': ['idle'], 'moss-gentle-15': ['idle', 'ko'], 'moss-gentle-30': ['idle'], 'moss-gentle-40': ['idle'], 'moss-gentle-5': ['idle', 'ko'], 'moss-gentle-50': ['idle'], 'moss-wild-15': ['idle', 'ko'], 'moss-wild-30': ['idle'], 'moss-wild-40': ['idle'], 'moss-wild-5': ['idle', 'ko'], 'moss-wild-50': ['idle'], 'pud-base-1': ['idle', 'ko'], 'pud-fierce-15': ['idle', 'ko'], 'pud-fierce-30': ['idle'], 'pud-fierce-40': ['idle'], 'pud-fierce-5': ['idle', 'ko'], 'pud-fierce-50': ['idle'], 'pud-gentle-15': ['idle', 'ko'], 'pud-gentle-30': ['idle'], 'pud-gentle-40': ['idle'], 'pud-gentle-5': ['idle', 'ko'], 'pud-gentle-50': ['idle'], 'pud-wild-15': ['idle', 'ko'], 'pud-wild-30': ['idle'], 'pud-wild-40': ['idle'], 'pud-wild-5': ['idle', 'ko'], 'pud-wild-50': ['idle'] };
 export function formKey(k) {
   const st = Math.min(2, k.stage || 0), lv = k.lvl || 1;
   if (!st || !k.branch) return `${k.sp}-base-1`;
@@ -80,13 +80,14 @@ export function hasClip(k, clip) { return FORMS.has(formKey(k)) && (CLIPS[formKe
 export function kinoMedia(k, { cls = '', style = '', alt = '', clip = 'idle', fallback = '', k3d = null } = {}) {
   const f = formKey(k), a = `${cls || FORMS.has(f) ? ` class="${[cls, FORMS.has(f) ? 'k2' : ''].filter(Boolean).join(' ')}"` : ''}${style ? ` style="${style}"` : ''}`;
   if (!FORMS.has(f)) return `<img${a} src="${fallback || stagePhoto(k.sp, k.stage)}" alt="${alt}">`;
-  const still = `/art/kino2/${f}.webp`, c = CLIPS[f] || [], use = c.includes(clip) ? clip : c.includes('idle') ? 'idle' : '';
+  const still = `/art/kino2/${f}.webp`, c = CLIPS[f] || [], down = /\bdown\b/.test(cls);
+  // a knocked-out Kino plays its Flow knockout clip once and stays on the last frame (lying down)
+  const use = down && c.includes('ko') ? 'ko' : c.includes(clip) ? clip : c.includes('idle') ? 'idle' : '';
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const duel = /duel-/.test(cls);
   // Flow clips everywhere a form has one, fights included (Karl, Dec 10: keep the quality consistent); 3D only fills in for forms without a clip.
   if (MODELS3D[f] && can3D && !calm && !use) {
     // the still shows at once; the model replaces it when loaded. Fights face right (the rival is mirrored by CSS).
-    const down = /\bdown\b/.test(cls);
     const c3 = down ? 'ko' : duel ? (clip === 'attack' ? 'attack' : 'fight_idle') : clip;
     return `<img${a} src="${still}" alt="${alt}"><div class="k3d-host${cls && !/stage-kino/.test(cls) ? ' ' + cls : ''}${/stage-kino/.test(cls) ? ' k3d-stage' : ''}" data-form="${f}" data-rig="${MODELS3D[f]}" data-kind="${k.sp}" data-clip="${c3}" data-turn="${duel ? .9 : -.5}"${k3d?.fx?.length ? ` data-fx="${esc3(JSON.stringify(k3d.fx))}" data-t0="${Date.now()}"` : ''}${k3d?.glow ? ` data-glow="${k3d.glow}"` : ''}${style ? ` style="${style}"` : ''} aria-hidden="true"></div>`;
   }
@@ -175,10 +176,10 @@ export function drawnBackdrop(reg){
 // touch, and if a clip can't load at all, swap in its still so the Kino never disappears.
 if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
   // Swap a video for a picture: the animated WebP copy of an idle loop (Low Power Mode can't stop
-  // those), else the still poster. The picture keeps the video's classes, style and label.
+  // those), the lying-down last frame of a knockout, else the still poster. The picture keeps the video's classes, style and label.
   const toImg = (v: HTMLVideoElement) => {
     if (!v.isConnected || !v.poster) return;
-    const src = v.getAttribute('src') || '', anim = /-idle\.mp4$/.test(src) ? src.replace(/\.mp4$/, '.webp') : '';
+    const src = v.getAttribute('src') || '', anim = /-(idle|ko)\.mp4$/.test(src) ? src.replace(/\.mp4$/, '.webp') : '';
     const img = document.createElement('img'); img.className = v.className; img.alt = v.getAttribute('aria-label') || '';
     if (v.getAttribute('style')) img.setAttribute('style', v.getAttribute('style')!);
     img.src = anim || v.poster; if (anim) img.onerror = () => { img.onerror = null; img.src = v.poster; };
@@ -187,12 +188,12 @@ if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') 
   const kick = (v: HTMLVideoElement) => {
     if ((v as any)._kick) return; (v as any)._kick = 1;
     v.muted = true; v.defaultMuted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
-    const go = () => { if (v.paused && !(v.ended && !v.loop)) v.play().catch(e => { if (e?.name === 'NotAllowedError' && v.loop) toImg(v); }); };
+    const go = () => { if (v.paused && !(v.ended && !v.loop)) v.play().catch(e => { if (e?.name === 'NotAllowedError') toImg(v); }); };
     v.addEventListener('loadeddata', go); v.addEventListener('canplay', go); go();
     v.addEventListener('error', () => toImg(v));
     // still not moving after a few seconds (autoplay blocked without an error): show the animated copy
     const check = (n: number) => setTimeout(() => { if (!v.isConnected || !v.paused) return; if (v.readyState >= 2 || n > 2) toImg(v); else check(n + 1); }, 3500);
-    if (v.loop) check(0);
+    check(0);
   };
   const scan = (n: ParentNode) => n.querySelectorAll?.('video').forEach(v => kick(v as HTMLVideoElement));
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n instanceof HTMLVideoElement) kick(n); else if (n instanceof Element) scan(n); }))).observe(document.documentElement, { childList: true, subtree: true });
