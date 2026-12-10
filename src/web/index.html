@@ -36,6 +36,7 @@ button,input{font:inherit}
 .toggles{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:999px;background:var(--panel);border:1px solid var(--line);cursor:pointer;color:var(--ink)}
 .chip input{width:18px;height:18px;accent-color:var(--shell)}
+.vol{display:grid;grid-template-columns:9em 1fr;align-items:center;gap:10px;margin:10px 0 0}.vol input{width:100%;min-height:44px;accent-color:var(--shell)}
 .grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:24px;max-width:1240px;margin:0 auto;align-items:start}
 .device{background:linear-gradient(160deg,var(--shell),var(--shell2));border-radius:40px;padding:18px 18px 22px;box-shadow:inset 0 2px 0 rgba(255,255,255,.18),0 10px 0 #2a1238}
 .screen{position:relative;border-radius:22px;overflow:hidden;background:#cfe9f7;border:6px solid #1e0f29;aspect-ratio:400/260}
@@ -302,6 +303,7 @@ button,input{font:inherit}
     <section class="panel">
       <h2>Settings</h2>
       <p class="note" id="who"></p>
+      <div id="soundSettings"></div>
       <div class="toggles">
         <button class="chip" id="installBtn" hidden>Add to home screen</button>
         <span id="tools" class="toggles" hidden><label class="chip" for="fast"><input type="checkbox" id="fast"> Test speed: 1 minute = 1 hour</label><button class="chip" data-act="tlvl">Test: +5 Kino levels</button><button class="chip" data-act="tpl">Test: +10 player levels</button><button class="chip" data-act="tcoin">Test: +200 coins</button></span>
