@@ -96,7 +96,8 @@ export async function mountKino(host: HTMLElement, { form, rig, clip = 'idle', t
 
   // elemental particles from the tail tip (four-legged rigs) or the hips (two-legged)
   // fire comes from the tail tip on four-legged forms and from both hands on two-legged ones
-  const emit = bones.tail_07 ? [[bones.tail_07, bones.tail_06]] : bones.LeftHand ? [[bones.LeftHand, bones.LeftHand], [bones.RightHand, bones.RightHand]] : [[kino, kino]];
+  const tip = bones.tail_07 || bones.tail_06, hands = [bones.LeftHand, bones.RightHand].filter(Boolean);
+  const emit = tip ? [[tip, bones.tail_06 || tip]] : hands.length ? hands.map(h => [h, h]) : [[kino, kino]];
   const N = kind === 'ember' ? 260 : 90, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N), life = new Float32Array(N).fill(-1), vel = new Float32Array(N * 3);
   const pg = new THREE.BufferGeometry();
   pg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pg.setAttribute('color', new THREE.BufferAttribute(col, 3)); pg.setAttribute('size', new THREE.BufferAttribute(size, 1));
@@ -163,7 +164,8 @@ export async function mountKino(host: HTMLElement, { form, rig, clip = 'idle', t
   const clock = new THREE.Clock();
   const ctl = {
     play, setBase(n) { base = n; play(n); },
-    dispose() { ro.disconnect(); live.delete(ctl); mixer.stopAllAction(); r.dispose(); pg.dispose(); pmat.dispose(); canvas.remove(); host.classList.remove('k3d-on'); },
+    dispose() { ro.disconnect(); live.delete(ctl); mixer.stopAllAction(); r.dispose(); pg.dispose(); pmat.dispose(); canvas.remove(); host.classList.remove('k3d-on');
+      if (host.previousElementSibling) (host.previousElementSibling as HTMLElement).style.visibility = ''; }, // the still comes back
     tick() {
       if (!host.isConnected) return ctl.dispose();
       const dt = Math.min(clock.getDelta(), 1 / 20);
