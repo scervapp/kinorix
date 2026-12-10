@@ -23,7 +23,7 @@ const BRANCHES = ['fierce', 'gentle', 'wild'];
 const BANDS = { 1: [5, 15], 2: [30, 40, 50] };
 /** Forms that have a new still in /art/kino2. Missing forms fall back to the interim art. */
 export const FORMS = new Set<string>([
-  ...['ember', 'moss', 'pud'].flatMap(k => [`${k}-base-1`, ...BRANCHES.flatMap(b => [5, 15, 30, 40, 50].map(l => `${k}-${b}-${l}`))]),
+  ...KINDS.flatMap(k => [`${k}-base-1`, ...BRANCHES.flatMap(b => [5, 15, 30, 40, 50].map(l => `${k}-${b}-${l}`))]),
 ]);
 /** Flow clips per form, /art/clips/<form>-<clip>.mp4. idle loops; attack plays once in fights. */
 export const CLIPS: Record<string, string[]> = {};
