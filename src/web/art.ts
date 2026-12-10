@@ -174,17 +174,25 @@ export function drawnBackdrop(reg){
 // clips added by innerHTML before they load), so nudge each new video to play, retry on the first
 // touch, and if a clip can't load at all, swap in its still so the Kino never disappears.
 if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+  // Swap a video for a picture: the animated WebP copy of an idle loop (Low Power Mode can't stop
+  // those), else the still poster. The picture keeps the video's classes, style and label.
+  const toImg = (v: HTMLVideoElement) => {
+    if (!v.isConnected || !v.poster) return;
+    const src = v.getAttribute('src') || '', anim = /-idle\.mp4$/.test(src) ? src.replace(/\.mp4$/, '.webp') : '';
+    const img = document.createElement('img'); img.className = v.className; img.alt = v.getAttribute('aria-label') || '';
+    if (v.getAttribute('style')) img.setAttribute('style', v.getAttribute('style')!);
+    img.src = anim || v.poster; if (anim) img.onerror = () => { img.onerror = null; img.src = v.poster; };
+    v.replaceWith(img);
+  };
   const kick = (v: HTMLVideoElement) => {
     if ((v as any)._kick) return; (v as any)._kick = 1;
     v.muted = true; v.defaultMuted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
-    const go = () => { if (v.paused && !(v.ended && !v.loop)) v.play().catch(() => {}); };
+    const go = () => { if (v.paused && !(v.ended && !v.loop)) v.play().catch(e => { if (e?.name === 'NotAllowedError' && v.loop) toImg(v); }); };
     v.addEventListener('loadeddata', go); v.addEventListener('canplay', go); go();
-    v.addEventListener('error', () => {
-      if (!v.poster || !v.isConnected) return;
-      const img = document.createElement('img'); img.src = v.poster; img.className = v.className; img.alt = v.getAttribute('aria-label') || '';
-      if (v.getAttribute('style')) img.setAttribute('style', v.getAttribute('style')!);
-      v.replaceWith(img);
-    });
+    v.addEventListener('error', () => toImg(v));
+    // still not moving after a few seconds (autoplay blocked without an error): show the animated copy
+    const check = (n: number) => setTimeout(() => { if (!v.isConnected || !v.paused) return; if (v.readyState >= 2 || n > 2) toImg(v); else check(n + 1); }, 3500);
+    if (v.loop) check(0);
   };
   const scan = (n: ParentNode) => n.querySelectorAll?.('video').forEach(v => kick(v as HTMLVideoElement));
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n instanceof HTMLVideoElement) kick(n); else if (n instanceof Element) scan(n); }))).observe(document.documentElement, { childList: true, subtree: true });
