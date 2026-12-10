@@ -5,6 +5,11 @@ Only use sources whose license covers a commercial game sold with in-app purchas
 
 | File | Source (tool, pack or author) | License / plan | Date made or bought | Prompt or original file name |
 | --- | --- | --- | --- | --- |
+| `music/home.m4a` | Google Flow Music (Lyria), Karl's account, song "Hearthside Haven" (flowmusic.app/song/29b3c32c-92cc-4240-b63d-fab141ab4098), loop cut from the full track | Flow Music Plus via Google AI Pro, commercial use | 2026-12-10 | Instrumental home theme prompt (see thread) |
+| `music/battle.m4a` | Google Flow Music (Lyria), Karl's account, song "Clash of Elements" (flowmusic.app/song/058ab7e0-31a4-439a-820f-03fcfeb984dc), loop cut from the full track | Flow Music Plus via Google AI Pro, commercial use | 2026-12-10 | Instrumental battle theme prompt (see thread) |
+| `music/tourney.m4a` | Google Flow Music (Lyria), Karl's account, song "Crown of the Arena" (flowmusic.app/song/e8d040cf-c09e-49ce-bfc1-46d535ffac05), loop cut from the full track | Flow Music Plus via Google AI Pro, commercial use | 2026-12-10 | Instrumental tourney theme prompt (see thread) |
+| `music/heat.m4a` | Google Flow Music (Lyria), Karl's account, song "Sudden Heat" (flowmusic.app/song/18814d6d-cc07-4979-b039-e772f15dae00), loop cut from the full track | Flow Music Plus via Google AI Pro, commercial use | 2026-12-10 | Instrumental heat theme prompt (see thread) |
+| `music/grave.m4a` | Google Flow Music (Lyria), Karl's account, song "Quiet Remembrance" (flowmusic.app/song/ff275187-82f0-409a-ac5f-0a6bcb01b8db), loop cut from the full track | Flow Music Plus via Google AI Pro, commercial use | 2026-12-10 | Instrumental grave theme prompt (see thread) |
 | `sfx/beat-1.m4a` | ElevenLabs Sound Effects API (Karl's account) | ElevenLabs paid plan, commercial use | 2026-12-10 | single deep heartbeat double thump, tension, video game sound effect, clean, dry, no music, no voice |
 | `sfx/bell-1.m4a` | ElevenLabs Sound Effects API (Karl's account) | ElevenLabs paid plan, commercial use | 2026-12-10 | single deep solemn bronze temple bell strike with long decay |
 | `sfx/block-1.m4a` | ElevenLabs Sound Effects API (Karl's account) | ElevenLabs paid plan, commercial use | 2026-12-10 | hit blocked by a magical shield, solid thud with metallic ring, video game sound effect, clean, dry, no music, no voice |
@@ -117,7 +122,7 @@ Only use sources whose license covers a commercial game sold with in-app purchas
 - `voice`: `{ "<kind>": { "chat": [], "happy": [], "sad": [], "hurt": [], "grr": [] } }`. Missing moods use `chat`.
   Recorded at the young size; hatchlings play slightly higher, elders lower.
 - `music`: one seamless loop per scene: home, battle, tourney, grave.
-- `heat`: drum loop layered over battle/tourney music from turn 6 (Sudden Heat). Same tempo as the fight tracks.
+- `heat`: a more intense fight loop that crossfades in over battle/tourney music from turn 6 (Sudden Heat).
 
 Anything without a file keeps using the synthesized sound in `src/web/audio.ts`.
 Format: AAC `.m4a` (plays on iPhone Safari), mono 64 kbps for effects/voices, stereo 96 kbps for music.

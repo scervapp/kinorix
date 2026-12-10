@@ -280,11 +280,11 @@ const music = {
   start() { if (this.timer) return; this.timer = setInterval(() => this.pump(), 30); },
   file: null, heatSrc: null, heatGain: null,
   loop(b, bus, vol = 1) { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; s.loop = true; g.gain.value = vol; s.connect(g); g.connect(bus); s.start(ctx.currentTime + 0.05); return { s, g }; },
-  // Sudden Heat over a produced fight track: a separate drum loop faded in and out.
+  // Sudden Heat with a produced fight track: crossfade to a more intense version of the fight music.
   heatLayer() {
     if (!BANK.heat || (this.scene !== 'battle' && this.scene !== 'tourney')) return;
-    if (this.heat && !this.heatSrc) { const b = bufNow(BANK.heat); if (b) { this.heatSrc = this.loop(b, this.bus, 0.0001); this.heatSrc.g.gain.setTargetAtTime(0.9, ctx.currentTime, 0.4); } }
-    else if (!this.heat && this.heatSrc) { const h = this.heatSrc; this.heatSrc = null; h.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.4); setTimeout(() => { try { h.s.stop(); } catch { /* done */ } }, 2000); }
+    if (this.heat && !this.heatSrc) { const b = bufNow(BANK.heat); if (b) { this.heatSrc = this.loop(b, this.bus, 0.0001); this.heatSrc.g.gain.setTargetAtTime(1, ctx.currentTime, 0.5); this.file.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.5); } }
+    else if (!this.heat && this.heatSrc) { const h = this.heatSrc; this.heatSrc = null; h.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.5); this.file.g.gain.setTargetAtTime(1, ctx.currentTime, 0.5); setTimeout(() => { try { h.s.stop(); } catch { /* done */ } }, 3000); }
   },
   newBus() { const g = ctx.createGain(); g.gain.value = 0.0001; g.connect(musicBus); const w = ctx.createGain(); w.gain.value = 0.6; g.connect(w); w.connect(musicVerb); const wet = ctx.createGain(); wet.gain.value = 0.0001; wet.connect(musicVerb); this.bus = g; this.wet = wet; return [g, wet]; },
   pump() {

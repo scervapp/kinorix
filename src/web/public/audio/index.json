@@ -245,6 +245,11 @@
    ]
   }
  },
- "music": {},
- "heat": null
+ "music": {
+  "home": "music/home.m4a",
+  "battle": "music/battle.m4a",
+  "tourney": "music/tourney.m4a",
+  "grave": "music/grave.m4a"
+ },
+ "heat": "music/heat.m4a"
 }
