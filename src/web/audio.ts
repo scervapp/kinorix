@@ -403,6 +403,7 @@ export const audio = {
       setTimeout(() => { if (!ready()) return; if (v.over === 'win') { SFX.win(); setTimeout(() => voice(me.sp, me.stage, 'happy'), 1200); } else if (v.over === 'dead') { SFX.lose(); setTimeout(() => bell(T(), 40, 0.6), 1200); } else { SFX.lose(); setTimeout(() => voice(me.sp, me.stage, 'sad'), 1300); } }, revealIn + cloud + 2300);
     }
   },
+  keeper(kind) { if (!ready()) return; SFX.levelup(); if (kind === 'rank') { setTimeout(() => SFX.buy(), 500); buzz([40, 60, 40, 60, 120]); } },
   lock() { if (ready()) SFX.lock(); },
   error() { if (ready()) SFX.error(); },
   // Last five seconds of a move timer.

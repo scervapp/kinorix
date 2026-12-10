@@ -157,7 +157,7 @@ async function readJson(req: http.IncomingMessage): Promise<any> {
 }
 const reply = (o: RunOut, uid: string, extra: any = {}) => ({ state: clientView(o.game.S), fight: fightView(uid, o.game.S, Date.now()), queue: queueView(uid, Date.now()), msg: o.game.msg, msgMs: o.game.msgMs, pantryTotal: o.game.ctotal(), now: Date.now(), ...extra });
 
-const ACTIONS = new Set(['move', 'home', 'den', 'denoff', 'ration', 'forfeit', 'setup', 'tz', 'rename', 'hatch', 'again', 'switch', 'daily', 'starter', 'warm', 'hatchEgg', 'claimQ', 'claimC', 'buy', 'breed', 'search', 'feed', 'water', 'play', 'clean', 'train', 'spar', 'wake', 'comeback', 'forage', 'breedopen', 'stud', 'honor', 'tpl', 'tcoin', 'tlvl', 'fast']);
+const ACTIONS = new Set(['move', 'home', 'den', 'denoff', 'ration', 'forfeit', 'setup', 'tz', 'rename', 'hatch', 'again', 'switch', 'daily', 'starter', 'warm', 'hatchEgg', 'claimQ', 'claimC', 'seasonClaim', 'seasonBuy', 'title', 'buy', 'breed', 'search', 'feed', 'water', 'play', 'clean', 'train', 'spar', 'wake', 'comeback', 'forage', 'breedopen', 'stud', 'honor', 'tpl', 'tcoin', 'tlvl', 'fast']);
 
 /* ---------- static files ---------- */
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.txt': 'text/plain' };

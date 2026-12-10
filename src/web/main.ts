@@ -9,6 +9,7 @@ import { audio } from './audio';
 import { ic, iconize } from './icons';
 import * as fx from './fx';
 import { bubbleHtml } from './bubble';
+import * as keeper from './keeper';
 import { STATS, STAT_NAME, STAT_ICON, STAT_DESC, statsOf, budget, total, shown, statMult } from '../game/stats';
 
 const $ = id => document.getElementById(id);
@@ -406,7 +407,7 @@ function renderBelow() {
   if (!fresh && mode !== 'alive') return;
   if (TRAIN && !b && p.status === 'alive') { const st = statsOf(p), full = total(p) >= budget(p); el.innerHTML = `<div class="confirm"><h3>How should ${esc(p.name)} train?</h3><p>Each drill costs 25 energy and builds one stat. Stat points: ${shown(total(p))} of ${budget(p)} (3 more every level)${full ? '. <b>Full: level up to grow more.</b>' : '.'}</p><div class="actions">${[['off', 'Strike drill'], ['def', 'Guard drill'], ['agi', 'Agility run']].map(([k, n]) => `<button class="btn" data-drill="${k}" ${p.energy >= 25 ? '' : 'disabled'} title="${esc(STAT_DESC[k])}">${STAT_ICON[k]} ${n} (${STAT_NAME[k]} ${shown(st[k])})</button>`).join('')}<button class="btn alt" data-ui="back">Back</button></div><p class="note">✨ Focus grows from playing, favorite foods and talking with ${esc(p.name)}. Fights grow stats too: clean hits build Offense, blocks build Defense, dodges build Agility.</p></div>`; return; }
   if (FOOD && !b && p.status === 'alive') { const k = p.known || {}; el.innerHTML = `<div class="confirm"><h3>What should ${esc(p.name)} eat?</h3><p>Every Kino has a favorite and a food it hates. Find out by watching how it reacts.</p><div class="actions">${FOODS.map(f => `<button class="btn" data-food="${f}" ${S.inv[f] > 0 ? '' : 'disabled'}>${f} (${S.inv[f] || 0})${k.fav && f === p.fav ? ' (loves)' : k.hate && f === p.hate ? ' (hates)' : ''}</button>`).join('')}<button class="btn alt" data-ui="back">Back</button></div></div>`; return; }
-  if (REGPICK && !b && p.status === 'alive') { el.innerHTML = `<div class="confirm"><h3>Where should ${esc(p.name)} forage?</h3><p>Costs 15 energy. Kinos find more and fight 15% harder on their home ground. Wild Kinos may jump out. Everything you find also fills the community pantry.</p><div class="mates">${Object.entries(REG).map(([k, R]) => { const lock = plevel(S) < R.lvl, home = R.home === p.sp; return `<div class="mate"><div><b>${R.n}</b> · home of ${EL[R.home]} pets${home ? ' · <b>home ground</b>' : ''}<br><small>${R.d} Wild fight chance ${Math.round(R.risk * 100)}%.${lock ? ` Opens at player level ${R.lvl}.` : ''}</small></div><button class="btn" data-region="${k}" ${lock || p.energy < 15 ? 'disabled' : ''}>${lock ? 'Locked' : 'Go'}</button></div>`; }).join('')}</div><div class="actions"><button class="btn alt" data-ui="back">Back</button></div></div>`; return; }
+  if (REGPICK && !b && p.status === 'alive') { el.innerHTML = `<div class="confirm"><h3>Where should ${esc(p.name)} forage?</h3><p>Costs 15 energy. Kinos find more and fight 15% harder on their home ground. Wild Kinos may jump out. Everything you find also fills the community pantry.</p><div class="mates">${Object.entries(REG).map(([k, R]) => { const lock = plevel(S) < R.lvl, home = R.home === p.sp; return `<div class="mate"><div><b>${R.n}</b> · home of ${EL[R.home]} pets${home ? ' · <b>home ground</b>' : ''}<br><small>${R.d} Wild fight chance ${Math.round(R.risk * 100)}%.${lock ? ` Opens at keeper level ${R.lvl}.` : ''}</small></div><button class="btn" data-region="${k}" ${lock || p.energy < 15 ? 'disabled' : ''}>${lock ? 'Locked' : 'Go'}</button></div>`; }).join('')}</div><div class="actions"><button class="btn alt" data-ui="back">Back</button></div></div>`; return; }
   if (QUEUE && !b) { const sec = Math.floor(QUEUE.since / 1000) + Math.floor((Date.now() - FT.lastPoll) / 1000); el.innerHTML = `<div class="confirm"><h3>Looking for an opponent…</h3><p>Matching ${esc(p.name)} with a keeper near level ${p.lvl}. ${sec}s</p><div class="actions"><button class="btn alt" data-fight="cancel">Cancel</button></div></div>`; return; }
   if (BREED && !b && p.status === 'alive') {
     const L = S.offers && S.offers.petId === p.id ? S.offers.list : [];
@@ -727,11 +728,11 @@ function setTab(t) {
 function badge(id, n) { const b = $('badge-' + id); if (!b) return; b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); }
 function renderHud() {
   if (!S) return;
-  fx.coins(S.coins); fx.studio(S.pet?.sp, !!(S.pet && S.pet.status === 'alive')); $('hudLvl').textContent = plevel(S);
+  fx.coins(S.coins); fx.studio(S.pet?.sp, !!(S.pet && S.pet.status === 'alive')); keeper.hud(S);
   const mn = TOUR?.mine, open = mn && (mn.st === 'open' || mn.st === 'live');
   $('hudTour').hidden = !open; if (open) $('hudTour').textContent = mn.st === 'live' ? 'Fighting' : mn.ready ? 'Waiting…' : 'Fight now!';
   const q = S.q || { list: [] };
-  badge('more', q.list.filter(x => x.n >= x.goal && !x.claimed).length);
+  badge('more', q.list.filter(x => x.n >= x.goal && !x.claimed).length + keeper.claimable(S, now()));
   badge('kinos', S.eggs.filter(e => e.hatchIn <= 0).length + (S.comeback > 0 ? 1 : 0));
   badge('fight', open && !mn.ready ? 1 : 0);
   const fh = $('fightHub'), p = S.pet;
@@ -745,7 +746,7 @@ function renderHud() {
   }
 }
 function renderHonors() { const el = $('honors'); if (!el) return; const h = badgeShelf(S); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } newHonors(S).slice(0, 4).forEach((t, i) => setTimeout(() => toast(t), i * 1800)); }
-function render() { if (!S) return; watchLevel(); renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); renderHonors(); audio.watch(S, FIGHT, QUEUE); }
+function render() { if (!S) return; watchLevel(); renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); renderHonors(); keeper.panel(S); keeper.renderSheet(S); keeper.watch(S, !!LVLUP || !!(B() && !B().over)); audio.watch(S, FIGHT, QUEUE); }
 const resetUi = () => { FOOD = TRAIN = REGPICK = BREED = false; };
 
 /* ---------------- input ---------------- */
@@ -819,4 +820,5 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferr
 $('installBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('installBtn').hidden = true; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
 
+keeper.init({ act, now, state: () => S, sound: k => audio.keeper(k), fx: () => {} });
 boot().catch(e => { console.error(String(e && e.stack)); document.body.insertAdjacentHTML('afterbegin', '<p class="err" style="padding:20px">Kinorix could not reach its server. Refresh to try again.</p>'); });
