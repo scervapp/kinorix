@@ -15,7 +15,7 @@ export const FINISH_NAME: Record<string, string> = { ember: 'Blazing Finish', mo
 export const BEATS: Record<string, string[]> = { quick: ['dodge'], heavy: ['quick', 'feint'], feint: ['guard'], guard: ['quick'], dodge: ['heavy', 'feint'] };
 export const beats = (a: string, b: string) => !!BEATS[a]?.includes(b);
 export const MOVE_NAME: Record<string, string> = { quick: 'Quick strike', heavy: 'Heavy blow', feint: 'Feint', guard: 'Guard', dodge: 'Dodge' };
-export const TURN_MS = 15000, GRACE_MS = 3000, REVEAL_MS = 2600, MAX_TURNS = 12, EN_START = 4, EN_GAIN = 2, EN_MAX = 10;
+export const TURN_MS = 15000, GRACE_MS = 3000, REVEAL_MS = 3700, MAX_TURNS = 12, EN_START = 4, EN_GAIN = 2, EN_MAX = 10;
 export const KO_MS = 4 * 3600e3;
 
 export interface Fighter {

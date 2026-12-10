@@ -27,7 +27,7 @@ export const FORMS = new Set<string>([
   ...KINDS.flatMap(k => [`${k}-base-1`, ...BRANCHES.flatMap(b => [5, 15, 30, 40, 50].map(l => `${k}-${b}-${l}`))]),
 ]);
 /** Flow clips per form, /art/clips/<form>-<clip>.mp4. idle loops; attack plays once in fights. */
-export const CLIPS: Record<string, string[]> = { 'ember-fierce-5': ['idle'] };
+export const CLIPS: Record<string, string[]> = { 'air-base-1': ['idle'], 'air-fierce-15': ['idle'], 'air-fierce-30': ['idle'], 'air-fierce-40': ['idle'], 'air-fierce-5': ['idle'], 'air-fierce-50': ['idle'], 'air-gentle-15': ['idle'], 'air-gentle-30': ['idle'], 'air-gentle-40': ['idle'], 'air-gentle-5': ['idle'], 'air-gentle-50': ['idle'], 'air-wild-15': ['idle'], 'air-wild-30': ['idle'], 'air-wild-40': ['idle'], 'air-wild-5': ['idle'], 'air-wild-50': ['idle'], 'ember-base-1': ['idle'], 'ember-fierce-15': ['idle'], 'ember-fierce-30': ['idle'], 'ember-fierce-40': ['idle'], 'ember-fierce-5': ['idle'], 'ember-fierce-50': ['idle'], 'ember-gentle-15': ['idle'], 'ember-gentle-30': ['idle'], 'ember-gentle-40': ['idle'], 'ember-gentle-5': ['idle'], 'ember-gentle-50': ['idle'], 'ember-wild-15': ['idle'], 'ember-wild-30': ['idle'], 'ember-wild-40': ['idle'], 'ember-wild-5': ['idle'], 'ember-wild-50': ['idle'], 'moss-base-1': ['idle'], 'moss-fierce-15': ['idle'], 'moss-fierce-30': ['idle'], 'moss-fierce-40': ['idle'], 'moss-fierce-5': ['idle'], 'moss-fierce-50': ['idle'], 'moss-gentle-15': ['idle'], 'moss-gentle-30': ['idle'], 'moss-gentle-40': ['idle'], 'moss-gentle-5': ['idle'], 'moss-gentle-50': ['idle'], 'moss-wild-15': ['idle'], 'moss-wild-30': ['idle'], 'moss-wild-40': ['idle'], 'moss-wild-5': ['idle'], 'moss-wild-50': ['idle'], 'pud-base-1': ['idle'], 'pud-fierce-15': ['idle'], 'pud-fierce-30': ['idle'], 'pud-fierce-40': ['idle'], 'pud-fierce-5': ['idle'], 'pud-fierce-50': ['idle'], 'pud-gentle-15': ['idle'], 'pud-gentle-30': ['idle'], 'pud-gentle-40': ['idle'], 'pud-gentle-5': ['idle'], 'pud-gentle-50': ['idle'], 'pud-wild-15': ['idle'], 'pud-wild-30': ['idle'], 'pud-wild-40': ['idle'], 'pud-wild-5': ['idle'], 'pud-wild-50': ['idle'] };
 export function formKey(k) {
   const st = Math.min(2, k.stage || 0), lv = k.lvl || 1;
   if (!st || !k.branch) return `${k.sp}-base-1`;
@@ -82,9 +82,11 @@ export function kinoMedia(k, { cls = '', style = '', alt = '', clip = 'idle', fa
   if (!FORMS.has(f)) return `<img${a} src="${fallback || stagePhoto(k.sp, k.stage)}" alt="${alt}">`;
   const still = `/art/kino2/${f}.webp`, c = CLIPS[f] || [], use = c.includes(clip) ? clip : c.includes('idle') ? 'idle' : '';
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (MODELS3D[f] && can3D && !calm) {
+  const duel = /duel-/.test(cls);
+  // Flow clips everywhere a form has one, fights included (Karl, Dec 10: keep the quality consistent); 3D only fills in for forms without a clip.
+  if (MODELS3D[f] && can3D && !calm && !use) {
     // the still shows at once; the model replaces it when loaded. Fights face right (the rival is mirrored by CSS).
-    const duel = /duel-/.test(cls), down = /\bdown\b/.test(cls);
+    const down = /\bdown\b/.test(cls);
     const c3 = down ? 'ko' : duel ? (clip === 'attack' ? 'attack' : 'fight_idle') : clip;
     return `<img${a} src="${still}" alt="${alt}"><div class="k3d-host${cls && !/stage-kino/.test(cls) ? ' ' + cls : ''}${/stage-kino/.test(cls) ? ' k3d-stage' : ''}" data-form="${f}" data-rig="${MODELS3D[f]}" data-kind="${k.sp}" data-clip="${c3}" data-turn="${duel ? .9 : -.5}"${k3d?.fx?.length ? ` data-fx="${esc3(JSON.stringify(k3d.fx))}" data-t0="${Date.now()}"` : ''}${k3d?.glow ? ` data-glow="${k3d.glow}"` : ''}${style ? ` style="${style}"` : ''} aria-hidden="true"></div>`;
   }
