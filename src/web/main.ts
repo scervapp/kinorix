@@ -365,6 +365,9 @@ function renderScreen() {
     if (false) html = `<svg viewBox="0 -70 400 330" preserveAspectRatio="xMidYMax slice">${backdrop(S.region)}<g transform="translate(300 204)"><ellipse cx="22" cy="24" rx="26" ry="5" fill="#000" opacity=".15"/><path d="M0 8h44l-6 16H6Z" fill="#e5484d"/><ellipse cx="22" cy="8" rx="22" ry="5" fill="#c23a3f"/><ellipse cx="22" cy="7" rx="16" ry="3" fill="${p.hunger > 40 ? '#c98a4a' : '#7a3030'}"/></g><g transform="translate(80 -8) scale(1.2)"><g class="bob">${petSvg(p.sp, p.stage, p.branch, st)}</g></g></svg><span class="zoomhint">Tap to look closer</span><div class="hud"><span class="tag">${esc(p.name)} · ${esc(speciesName(p))}</span><span class="tag">Lv ${p.lvl}</span></div>`;
   }
   el.classList.toggle('home', !!(p && !b && p.status === 'alive')); el.classList.toggle('fight', !!b);
+  // Mood of the arena: the tournament is darker with a spotlight, sudden heat glows red, and a fallen Kino drains the color.
+  el.classList.toggle('tourney', !!b && b.kind === 'tourney'); el.classList.toggle('heat', !!b && !b.over && (b.turn || 0) >= 6);
+  el.classList.toggle('fallen', !!b && b.over === 'dead');
   if (key !== sceneKey) { sceneKey = key; el.innerHTML = html + '<div class="bubble" id="bubble"></div>'; upgrade3D(el); if (Date.now() < bubbleT) { $('bubble').classList.add('on'); $('bubble').textContent = bubbleTxt; } showLvlUp(); }
 }
 
@@ -489,7 +492,10 @@ function revealFx(b, p) {
   const pop = (e, i, t) => {
     const lbl = e.k === 'note' ? esc(e.t || '') : e.k === 'hit' ? `−${e.n}` : e.k === 'heal' ? `+${e.n}` : e.k === 'block' ? 'BLOCKED!' : e.k === 'dodge' ? 'DODGED!' : e.k === 'miss' ? 'MISS' : e.k === 'read' ? (e.n >= 3 ? '🔥 FINISHER READY!' : `TURN WON ${e.n}/3`) : '';
     const extra = e.k === 'hit' && (e.crit || e.super) ? `<small>${e.crit ? '♥ BOND CRIT!' : 'SUPER!'}</small>` : '';
-    return `<b class="pop ${e.on} ${e.k}${e.big ? ' big' : ''}" style="animation-delay:${(t + i * 0.22).toFixed(2)}s">${lbl}${extra}</b>`;
+    // Damage numbers grow with the share of health they take: a scratch is small, a quarter of the bar is huge and gold.
+    const share = e.k === 'hit' ? e.n / Math.max(1, (e.on === 'op' ? o.max : b.me.max) || 1) : 0;
+    const tier = e.k !== 'hit' ? '' : share >= 0.25 || e.crit ? ' t3' : share >= 0.12 || e.big ? ' t2' : share < 0.06 ? ' t0' : '';
+    return `<b class="pop ${e.on} ${e.k}${e.big ? ' big' : ''}${tier}" style="animation-delay:${(t + i * 0.22).toFixed(2)}s">${lbl}${extra}</b>`;
   };
   let iMe = 0, iOp = 0;
   const pops = fx.map(e => e.k === 'note' ? pop(e, 0, 0.2) : e.k === 'read' ? pop(e, 0, 1.9) : e.on === 'op' ? pop(e, iOp++, tOp) : pop(e, iMe++, e.k === 'heal' ? tOp : tMe)).join('');
