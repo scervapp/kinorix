@@ -45,7 +45,7 @@ button,input{font:inherit}
 .tag{background:rgba(255,255,255,.88);color:#22152b;border-radius:12px;padding:3px 10px;font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bubble{position:absolute;left:12px;bottom:12px;max-width:52%;background:#fff;color:#22152b;border-radius:16px 16px 16px 4px;padding:8px 12px;font-size:14px;line-height:1.35;box-shadow:0 2px 0 rgba(0,0,0,.15);opacity:0;transition:opacity .25s}
 .bubble.on{opacity:1}
-.hp{position:absolute;top:10px;left:12px;right:12px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.hp{position:absolute;z-index:5;top:10px;left:12px;right:12px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .hp div{background:rgba(255,255,255,.9);color:#22152b;border-radius:12px;padding:4px 10px;font-size:13px;font-weight:700}
 .hp i{display:block;height:8px;border-radius:5px;background:#e8dfe0;margin-top:3px;overflow:hidden}
 .hp b{display:block;height:100%;background:var(--leaf);transition:width .3s}
@@ -53,6 +53,7 @@ button,input{font:inherit}
 p.note.fread{margin:4px 0 0;font-size:12px;color:#f2eaf6;opacity:1}
 .focus.rival i.on{background:#e5484d;border-color:#e5484d}
 .pop.note{font-size:15px;color:#fff;background:rgba(229,72,77,.85);border-radius:10px;padding:2px 8px}
+.strow{display:flex;gap:12px;align-items:center;margin:6px 4px 0;color:#f2eaf6;font-size:13px;font-weight:700}.strow small{margin-left:auto;font-weight:600;opacity:.8}
 .xprow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;margin:12px 4px 0;color:#f2eaf6;font-size:13px;font-weight:700}
 .xprow .bar b{background:linear-gradient(90deg,var(--sun),#ffe9a3);transition:width .6s ease}
 .xprow span:last-child{font-weight:600;opacity:.85;font-variant-numeric:tabular-nums}
@@ -91,6 +92,9 @@ p.note.fread{margin:4px 0 0;font-size:12px;color:#f2eaf6;opacity:1}
 .tbox{background:light-dark(#fbeef0,#3a1f28);border-radius:14px;padding:10px 12px;margin:10px 0}
 .tbox.warn{border:2px solid #c23a3f}
 .bracket{display:grid;gap:6px;margin:6px 0 10px}.bracket div{font-size:14px}
+.tape{margin:4px 0;padding:6px 10px;border-radius:12px;background:rgba(0,0,0,.4);border:1px solid rgba(255,200,61,.35);font-size:13px;color:#f3eaff}.tape>div{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;line-height:1.35}.tape>div>b:first-child{text-align:left}.tape>div>b:last-child{text-align:right}.tape>div>span{color:#c9b3dc;font-size:12px;text-align:center}.tape .tape-h span{color:#ffc83d;font-weight:700;text-transform:uppercase;letter-spacing:.06em;font-size:11px}.tape .tape-h b{color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tape b.up{color:#7ee08a}
+.btabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 8px}.btabs button{font:inherit;font-size:13px;padding:6px 10px;border-radius:99px;border:1px solid var(--line,#333);background:transparent;color:inherit;cursor:pointer}.btabs button[aria-pressed=true]{background:var(--accent,#f6a24a);color:#111;border-color:transparent;font-weight:700}
+.board{list-style:none;margin:0;padding:0;display:grid;gap:4px}.board li{display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:center;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.04);font-size:14px}.board li.me{outline:1px solid var(--accent,#f6a24a)}.board li b.n{opacity:.6;text-align:right}.board li small{display:block;opacity:.65;font-size:12px}.board li .v{text-align:right;font-weight:700;white-space:nowrap}.board li .v small{font-weight:400}.board li.dead{opacity:.6}
 .deathtag{display:inline-block;background:#5b1f2a;color:#ffd9de;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .btn{min-height:46px;padding:0 18px;border:0;border-radius:999px;background:var(--sun);color:#2a1238;font-weight:700;cursor:pointer;box-shadow:0 4px 0 var(--sunD);flex:1 1 auto}
@@ -222,6 +226,15 @@ p.note.fread{margin:4px 0 0;font-size:12px;color:#f2eaf6;opacity:1}
 .pop.op{right:16%}.pop.me{left:16%}
 .pop.hit{color:#ff5a5f}.pop.big{font-size:36px}.pop.heal{color:#7dff8a}.pop.block,.pop.dodge,.pop.miss{color:#bfe6ff;font-size:20px}
 .pop.read{top:22%;font-size:15px;color:var(--sun)}
+.pop.hit.t0{font-size:20px;color:#ffb3b5}.pop.hit.t2{font-size:36px}.pop.hit.t3{font-size:48px;color:#ffc83d;-webkit-text-stroke:2px #5a1010;text-shadow:0 3px 0 #5a1010,0 0 18px rgba(255,120,40,.9);animation-name:popbig}
+@keyframes popbig{0%{opacity:0;transform:translateY(10px) scale(.3) rotate(-8deg)}12%{opacity:1;transform:scale(1.5) rotate(4deg)}22%{transform:scale(.95) rotate(-2deg)}32%{transform:scale(1.08) rotate(0)}80%{opacity:1}100%{opacity:0;transform:translateY(-36px) scale(1)}}
+#screen.fight::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:3;opacity:0;transition:opacity 1.2s,background 1.2s}
+#screen.fight.tourney::after{opacity:1;background:radial-gradient(ellipse 55% 60% at 50% 62%,transparent 45%,rgba(20,0,10,.55) 100%)}
+#screen.fight.heat::after{opacity:1;background:radial-gradient(ellipse 70% 70% at 50% 60%,transparent 50%,rgba(200,40,20,.38) 100%);animation:heatpulse 1.6s ease-in-out infinite}
+#screen.fight.tourney.heat::after{background:radial-gradient(ellipse 55% 60% at 50% 62%,transparent 40%,rgba(120,10,10,.6) 100%)}
+@keyframes heatpulse{50%{opacity:.6}}
+#screen.fight.fallen .duel{filter:grayscale(1) brightness(.75);transition:filter 2.5s ease-in}
+#screen.fight.fallen::after{opacity:1;background:rgba(10,5,20,.35);transition:opacity 2.5s}
 @keyframes pop{0%{opacity:0;transform:translateY(10px) scale(.4)}15%{opacity:1;transform:translateY(0) scale(1.25)}30%{transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:translateY(-30px)}}
 .burst{position:absolute;top:55%;width:0;height:0;z-index:2}.burst.op{right:28%}.burst.me{left:28%}
 .burst i{position:absolute;width:10px;height:10px;border-radius:50%;opacity:0;box-shadow:0 0 10px currentColor;animation:spark .8s ease-out both}
@@ -234,7 +247,7 @@ p.note.fread{margin:4px 0 0;font-size:12px;color:#f2eaf6;opacity:1}
 .move.good:not(:disabled){box-shadow:0 3px 0 var(--sunD),0 0 0 3px #fff,0 0 14px 4px rgba(255,255,255,.6)}
 .move.finish{background:linear-gradient(135deg,#ff7a1a,#ffd23f);animation:glow 1s ease-in-out infinite alternate}
 @keyframes glow{to{box-shadow:0 3px 0 var(--sunD),0 0 18px 6px rgba(255,160,40,.8)}}
-@media(prefers-reduced-motion:reduce){.duel-me,.duel-op,.vsban,.pop,.burst i,#screen,.move.finish{animation-duration:.01s!important}}
+@media(prefers-reduced-motion:reduce){#screen.fight.heat::after{animation:none}.duel-me,.duel-op,.vsban,.pop,.burst i,#screen,.move.finish{animation-duration:.01s!important}}
 .stage{position:absolute;inset:0;background:#15181c}
 .stage-kino{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 85%}
 .stage:has(.k2){background:radial-gradient(ellipse 34% 70% at 50% 0,#4a5257,#16191c 62%,#0b0d0f)}
@@ -331,6 +344,7 @@ details.fread[open] summary{white-space:normal}
     <section class="panel" id="fightHub"></section>
     <p class="note discordnudge"><a href="https://discord.gg/FWtSCGftmx" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.3 5.3A16.6 16.6 0 0015.2 4l-.5 1a15.3 15.3 0 00-5.4 0L8.8 4a16.6 16.6 0 00-4.1 1.3C2.1 9.2 1.4 13 1.7 16.7a16.7 16.7 0 005.1 2.6l1.1-1.7a10.8 10.8 0 01-1.7-.8l.4-.3a11.9 11.9 0 0010.8 0l.4.3c-.5.3-1.1.6-1.7.8l1.1 1.7a16.6 16.6 0 005.1-2.6c.4-4.3-.7-8-3-11.4zM8.7 14.5c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2z"/></svg> Get round reminders and results on Discord</a></p>
     <section class="panel" id="tourney"></section>
+    <section class="panel" id="boards"></section>
   </section>
   <section class="view" data-view="kinos">
     <section class="panel" id="roster"></section>

@@ -10,6 +10,7 @@ import {
 } from './data.js';
 import { makeFighter, resolveTurn, aiPick, blocked, TURN_MS, GRACE_MS, REVEAL_MS, MAX_TURNS, KO_MS, type Move, type Style } from './fight.js';
 import { thinkMs, type Keeper } from './keepers.js';
+import { gainStat, genStats, headStart, STAT_NAME, type StatKey } from './stats.js';
 import { topRibbons, fakeRibbons } from './honors.js';
 
 export type State = any;
@@ -25,6 +26,26 @@ export const DEN_MS = 48 * 3600e3, DEN_COOLDOWN_MS = 3 * 864e5;
 export const RATION_MS = 8 * 3600e3, RATION_TO = 40;
 /** Below this level a lost spar only tires a Kino out (no wound, no knockout), and rivals never have the element edge. */
 export const GENTLE_SPAR_LVL = 5;
+/** Hearts: losing a spar or wild fight costs one instead of a knockout. Only a loss with none left knocks the Kino out. */
+export const HEARTS = 6, HEART_MS = 15 * 60000;
+/** Hearts right now, counting the ones that refilled since they were last spent. */
+export function heartsOf(p: any, now: number) {
+  if (p.hearts == null || p.hearts >= HEARTS) return HEARTS;
+  return Math.min(HEARTS, p.hearts + Math.floor(Math.max(0, now - (p.heartAt || 0)) / HEART_MS));
+}
+/** When the next heart refills (0 when full). */
+export function nextHeartAt(p: any, now: number) {
+  const h = heartsOf(p, now); if (h >= HEARTS) return 0;
+  const done = Math.floor(Math.max(0, now - (p.heartAt || 0)) / HEART_MS);
+  return (p.heartAt || 0) + (done + 1) * HEART_MS;
+}
+/** Spend a heart, keeping the refill clock running from the right place. */
+export function spendHeart(p: any, now: number) {
+  const h = heartsOf(p, now);
+  if (h >= HEARTS) p.heartAt = now;
+  else p.heartAt = (p.heartAt || 0) + Math.floor(Math.max(0, now - (p.heartAt || 0)) / HEART_MS) * HEART_MS;
+  p.hearts = h - 1;
+}
 export const inDen = (S: State, now: number) => !!S.den && now < S.den.until;
 const casualThink = () => Math.round(700 + Math.random() * 900);
 export type Pet = any;
@@ -285,7 +306,7 @@ export class Game {
     const S = this.S, p = S.pet;
     if (!p || p.lvl < BREED_LVL) return;
     if (p.rest > 0) return this.say(`${p.name} is still resting.`);
-    const snap = (x: Pet, extra: any) => ({ id: x.id, genes: x.genes, name: x.name, sp: x.sp, lvl: x.lvl, stage: x.stage, branch: x.branch, bold: x.bold, play: x.play, power: x.power, ...extra });
+    const snap = (x: Pet, extra: any) => ({ id: x.id, genes: x.genes, name: x.name, sp: x.sp, lvl: x.lvl, stage: x.stage, branch: x.branch, bold: x.bold, play: x.play, power: x.power, st: x.st, ...extra });
     const own = S.roster.filter((x: Pet) => x.status === 'alive' && x.lvl >= BREED_LVL && !(x.rest > 0)).map((x: Pet) => snap(x, { own: true, owner: 'You' }));
     const studs = (this.ctx.studs || []).slice(0, 6).map((s: any) => ({ ...s, own: false }));
     const npcs: any[] = [];
@@ -314,7 +335,7 @@ export class Game {
     const ancestor = S.graves.find((g: any) => g.line === p.line && g.cause !== 'ran away');
     const cx = cross(p.genes, m.genes || genome(m.sp));
     if (cx.muts.length) this.log(`A mutation! The egg's ${cx.muts.join(' and ').toLowerCase()} gene changed.`);
-    const egg = { id: uuid(), genes: cx.g, sp: Math.random() < 0.5 ? p.sp : m.sp, parents: [p.name, m.name], parentIds: [p.id, m.id], bold: (p.bold + m.bold) / 2 + rnd(-8, 8), play: (p.play + m.play) / 2 + rnd(-8, 8), power: Math.floor((p.power + m.power) / 4), line: p.line, gen: (p.gen || 1) + 1, hatchIn: 2160, total: 2160, ancestor: ancestor ? ancestor.name : null };
+    const egg = { id: uuid(), head: headStart(p, m), genes: cx.g, sp: Math.random() < 0.5 ? p.sp : m.sp, parents: [p.name, m.name], parentIds: [p.id, m.id], bold: (p.bold + m.bold) / 2 + rnd(-8, 8), play: (p.play + m.play) / 2 + rnd(-8, 8), power: Math.floor((p.power + m.power) / 4), line: p.line, gen: (p.gen || 1) + 1, hatchIn: 2160, total: 2160, ancestor: ancestor ? ancestor.name : null };
     S.eggs.push(egg);
     p.rest = 1440; p.energy = clamp(p.energy - 30); this.gainP(5);
     this.mem(p, `Had an egg with ${m.name}.`);
@@ -329,6 +350,7 @@ export class Game {
     if (living(S).length >= this.slots()) return this.say(`You need a free Kino slot. Slots: ${this.slots()}.`);
     const k = newPet(cleanName(rawName, 'Sprout'), e.sp, this.now);
     Object.assign(k, { genes: e.genes || genome(e.sp), gen: e.gen, line: e.line === 'New' ? k.name : e.line, parents: e.parents, parentIds: e.parentIds || [], bold: clamp(e.bold), play: clamp(e.play), power: e.power + (e.ancestor ? 3 : 0) + ((S.legacy || {})[e.line] || 0), trust: 40, ancestor: e.ancestor });
+    if (e.head) { k.stHead = e.head.n; k.st = { off: 0, def: 0, agi: 0, foc: 0, [e.head.k]: e.head.n }; }
     S.eggs.splice(i, 1); this.mem(k, `Hatched, child of ${e.parents.join(' and ')}.`);
     this.log(`${k.name} hatched: generation ${k.gen} of the ${k.line} line, child of ${e.parents.join(' and ')}.${e.ancestor ? ` It carries the spirit of ${e.ancestor}.` : ''}`);
     if (S.pet && !['dead', 'lost', 'legend'].includes(S.pet.status)) S.roster.push(S.pet);
@@ -346,7 +368,7 @@ export class Game {
     S.inv[f]--; this.prog('feed'); this.prefs(p); if (p.fav === f) this.prog('fav');
     if (p.hunger < 70) { p.trust = clamp(p.trust + 1); p.care.gentle += 1; }
     p.hunger = clamp(p.hunger + 30);
-    if (f === p.fav) { p.trust = clamp(p.trust + 3); p.mood = clamp(p.mood + 8); p.resent = Math.max(0, (p.resent || 0) - 1); if (!p.known.fav) { p.known.fav = 1; this.mem(p, `Loves ${f}.`); } this.say(`*eyes sparkle* ${f}! Favorite!`); }
+    if (f === p.fav) { gainStat(p, 'foc', 0.5); p.trust = clamp(p.trust + 3); p.mood = clamp(p.mood + 8); p.resent = Math.max(0, (p.resent || 0) - 1); if (!p.known.fav) { p.known.fav = 1; this.mem(p, `Loves ${f}.`); } this.say(`*eyes sparkle* ${f}! Favorite!`); }
     else if (f === p.hate) { p.mood = clamp(p.mood - 6); p.resent = (p.resent || 0) + 1; if (!p.known.hate) { p.known.hate = 1; this.mem(p, `Hates ${f}.`); } if (p.resent === 3) this.mem(p, `Resents being fed ${f} again and again.`); this.say(`*spits it out* Yuck, ${f}!`); }
     else { p.mood = clamp(p.mood + 3); this.say(pick(['*munch munch*', 'Yum.', '*happy crunching*'])); }
     this.gainP(1);
@@ -401,11 +423,11 @@ export class Game {
     else {
       rival = kind === 'spar' && p.rivals?.length && Math.random() < 0.4 ? pick(p.rivals as any[]) : null;
       const ol = Math.max(1, p.lvl + Math.round(rnd(-1, 1)) + (R ? R.ol : 0));
-      if (rival) opp = { ...rival, lvl: Math.max(rival.lvl, ol), power: Math.round(Math.max(rival.lvl, ol) * 0.8), trust: 50, bold: 50 };
+      if (rival) opp = { ...rival, lvl: Math.max(rival.lvl, ol), power: Math.round(Math.max(rival.lvl, ol) * 0.8), trust: 50, bold: 50, st: genStats(Math.max(rival.lvl, ol)) };
       else {
         const fair = SPECIES.filter(x => !adv(x, p.sp)); // young Kinos only spar rivals without the element edge
         const sp = R && Math.random() < 0.6 ? R.home : pick(kind === 'spar' && p.lvl < GENTLE_SPAR_LVL ? fair : SPECIES);
-        opp = { name: pick(RIVALS), sp, lvl: ol, power: Math.round(ol * 0.8), trust: 50, bold: (Math.random() * 100) | 0, genes: genome(sp), stage: ol >= 30 ? 2 : ol >= 5 ? 1 : 0, branch: ol >= 5 ? pick(['gentle', 'fierce', 'wild']) : null };
+        opp = { name: pick(RIVALS), sp, lvl: ol, power: Math.round(ol * 0.8), st: genStats(ol), trust: 50, bold: (Math.random() * 100) | 0, genes: genome(sp), stage: ol >= 30 ? 2 : ol >= 5 ? 1 : 0, branch: ol >= 5 ? pick(['gentle', 'fierce', 'wild']) : null };
       }
     }
     const me = makeFighter({ ...p, trust: effTrust(p) + 5 * (p.resent || 0) }, { home: R ? R.home === p.sp : false, grudge: rival ? 1.15 : 1 });
@@ -490,7 +512,7 @@ export class Game {
       if (B.blood && B.oppDied) {
         S.trophies = [{ name: o.name, sp: o.sp, lvl: o.lvl, keeper: B.keeper?.name || 'A keeper', t: this.now }, ...(S.trophies || [])].slice(0, 50);
         const cx = cross(p.genes, o.genes || genome(o.sp));
-        S.eggs.push({ id: uuid(), genes: cx.g, sp: Math.random() < 0.5 ? p.sp : o.sp, parents: [p.name, o.name], parentIds: [p.id, null], bold: (p.bold + (o.bold ?? 50)) / 2 + rnd(-8, 8), play: (p.play ?? 50) + rnd(-8, 8), power: Math.floor((p.power + (o.power || 0)) / 4), line: p.line, gen: (p.gen || 1) + 1, hatchIn: 2160, total: 2160, ancestor: null, bloodline: o.name });
+        S.eggs.push({ id: uuid(), head: headStart(p, o), genes: cx.g, sp: Math.random() < 0.5 ? p.sp : o.sp, parents: [p.name, o.name], parentIds: [p.id, null], bold: (p.bold + (o.bold ?? 50)) / 2 + rnd(-8, 8), play: (p.play ?? 50) + rnd(-8, 8), power: Math.floor((p.power + (o.power || 0)) / 4), line: p.line, gen: (p.gen || 1) + 1, hatchIn: 2160, total: 2160, ancestor: null, bloodline: o.name });
         this.mem(p, `Defeated ${vs} in the weekend tournament. ${o.name} fell.`);
         this.log(`${o.name} fell. You earned a trophy and a bloodline egg carrying ${o.name}'s line. It hatches in about 36 hours.`);
         txt += ` ${o.name} fell. You earned its trophy and a bloodline egg.`;
@@ -514,12 +536,26 @@ export class Game {
       this.log(`${p.name} lost a spar to ${vs} and is worn out, but unhurt.`);
       txt = `${p.name} is worn out but unhurt. Until level ${GENTLE_SPAR_LVL}, losing a spar never knocks a Kino out.`;
       this.ev('spar_loss_soft', p, { by: vs });
+    } else if ((B.kind === 'spar' || B.kind === 'wild') && heartsOf(p, this.now) > 0) {
+      spendHeart(p, this.now);
+      const h = p.hearts;
+      p.losses++; B.soft = true; B.hearts = h; p.mood = clamp(p.mood - 4); p.energy = Math.max(0, p.energy - 10); this.addXp(p, 6, cap); S.coins += 2;
+      this.log(`${p.name} lost to ${vs} and lost a heart (${h} left).`);
+      txt = h ? `${p.name} is worn out and lost a heart. ${h} heart${h > 1 ? 's' : ''} left before a loss knocks it out. Hearts refill one every ${HEART_MS / 60000} minutes.` : `${p.name} is worn out and lost its last heart. Lose again before one refills and it gets knocked out.`;
+      this.ev('spar_loss_soft', p, { by: vs, hearts: h });
     } else {
       p.losses++; p.mood = clamp(p.mood - 8); this.addXp(p, 6, cap); S.coins += 2;
       p.wounds = Math.min(3, (p.wounds || 0) + 1); p.woundT = 0; p.koUntil = this.now + KO_MS;
       this.log(`${p.name} was knocked out by ${vs}${quit ? ' after you left the fight' : ''}. It took a wound and will sleep for about 4 hours.`);
       txt = B.blood && B.underdog ? `${p.name} was knocked out, not killed: it was far below ${o.name}'s level, so underdog protection kept it alive. It is out of the tournament.` : B.blood ? `${p.name} was knocked out, not killed, because your connection dropped for most of the fight. It is out of the tournament.` : `It took a wound and will wake in about 4 hours, or sooner with a wound salve or a wake-up.`;
       this.ev('knockout', p, { by: vs, kind: B.kind });
+    }
+    recordFight(p, B, win, this.now);
+    if (p.status === 'alive') {
+      // Stats grow from what the Kino actually did in the fight: clean hits, blocks, and dodges or slips.
+      const me = B.me || {}, grew: string[] = [];
+      for (const [k, n] of [['off', me.nHit], ['def', me.nBlock], ['agi', (me.nDodge || 0) + (me.nSlip || 0)]] as [StatKey, number][]) if (n) { const g = gainStat(p, k, Math.min(1, n * 0.25)); if (g) grew.push(`+${g} ${STAT_NAME[k]}`); }
+      if (grew.length) { txt += ` ${p.name} grew: ${grew.join(', ')}.`; this.log(`${p.name} grew from the fight: ${grew.join(', ')}.`); }
     }
     B.result = txt; this.say(txt, 8000);
     p.rivals = p.rivals || [];
@@ -690,7 +726,7 @@ export class Game {
       }
       case 'play': {
         if (p.energy < 10) return void this.say(`${p.name} is too tired to play.`);
-        p.energy -= 10; this.prog('play'); p.mood = clamp(p.mood + 20); p.play = clamp(p.play + 2); p.bold = clamp(p.bold - 0.5); p.care.gentle += 1; p.trust = clamp(p.trust + 0.5); this.addXp(p, 2);
+        p.energy -= 10; this.prog('play'); gainStat(p, 'foc', 0.34); p.mood = clamp(p.mood + 20); p.play = clamp(p.play + 2); p.bold = clamp(p.bold - 0.5); p.care.gentle += 1; p.trust = clamp(p.trust + 0.5); this.addXp(p, 2);
         this.say(pick(['Again! Again!', '*bounces around*', 'Catch me!'])); this.gainP(1); return;
       }
       case 'clean': {
@@ -700,8 +736,11 @@ export class Game {
       case 'train': {
         if (p.koUntil > this.now) return void this.say(`${p.name} is knocked out and sleeping it off.`);
         if (p.energy < 25) return void this.say(`${p.name} needs rest before training.`);
-        p.energy -= 25; this.prog('train'); p.mood = clamp(p.mood - 5); p.bold = clamp(p.bold + 2); p.play = clamp(p.play - 1); p.power++; p.care.fierce += 1.5; this.addXp(p, 10);
-        this.say(pick(['Hyah! Stronger!', '*pants* One more set.', 'I can feel it working.'])); this.gainP(1); return;
+        const drill: StatKey = ['off', 'def', 'agi'].includes(a.drill) ? a.drill : 'off';
+        p.energy -= 25; this.prog('train'); p.mood = clamp(p.mood - 5); p.bold = clamp(p.bold + (drill === 'off' ? 2 : 1)); p.play = clamp(p.play - 1); p.power++; p.care.fierce += 1.5;
+        const got = gainStat(p, drill, 1); this.addXp(p, 10);
+        const lines: Record<string, string[]> = { off: ['Hyah! Stronger!', '*pants* One more set.', 'I can feel it working.'], def: ['*braces* Hit me, I can take it!', 'Nothing gets through!', '*plants its feet*'], agi: ['*zips left, right, left*', 'Too slow!', '*darts around the posts*'] };
+        this.say(got ? pick(lines[drill]) : `${pick(lines[drill])} (Stat points are full for level ${p.lvl}. Level up to grow more.)`, got ? 4000 : 6000); this.gainP(1); return;
       }
       case 'spar': {
         const why = this.cantFight(p); if (why) return void this.say(why);
@@ -757,7 +796,7 @@ export class Game {
     const p = this.S.pet; if (!p) return;
     let t = reply && !isBlocked(reply) && !isPersonal(reply) ? capWords(p, reply.trim()) : fallback(p);
     if (!t) t = fallback(p);
-    p.chat.push({ r: 'pet', t, at: this.now }); this.trimChat(p);
+    p.chat.push({ r: 'pet', t, at: this.now }); this.trimChat(p); gainStat(p, 'foc', 0.25);
   }
   trimChat(p: Pet) { if (p.chat.length > 40) p.chat.splice(0, p.chat.length - 40); }
   chatPrompt(p: Pet, t: string) {
@@ -800,8 +839,22 @@ export const epitaphPrompt = (g: any, why: string) =>
   `Write a two-sentence gravestone epitaph for a virtual pet (a creature called a Kino). Name: ${g.name}. Species: ${g.kind}. Level ${g.lvl}. Generation ${g.gen} of the ${g.line} bloodline. It ${why}. Memories: ${(g.mem || []).join(' | ') || 'none'}. Warm, a little sad, specific to the memories. Plain text only, no quotes.`;
 
 /** Public snapshot of a Kino, used by other players for arena fights and breeding. */
+/** A Kino's fight record for profiles and leaderboards. f/w/l = all fights; rw/rl = ranked and tournament. */
+export const emptyRec = () => ({ f: 0, w: 0, l: 0, rw: 0, rl: 0, turns: 0, fast: 0, kos: 0, fin: 0, slays: 0, dodge: 0, dodgeT: 0, block: 0, blockT: 0, streak: 0, best: 0, titles: 0 });
+export function recordFight(p: Pet, B: any, win: boolean, now = Date.now()) {
+  const r = (p.rec = { ...emptyRec(), ...(p.rec || {}) }), me = B.me || {}, o = B.opp || {}, turns = Math.max(1, (B.turn || 2) - 1);
+  const ranked = B.kind === 'ranked' || B.kind === 'tourney';
+  r.f++; r.turns += turns; if (win) r.w++; else r.l++;
+  if (ranked) { if (win) r.rw++; else r.rl++; }
+  const ko = win && (o.hp ?? 1) <= 0;
+  if (ko) { r.kos++; if (!r.fast || turns < r.fast) r.fast = turns; if (me.finKO) r.fin++; }
+  if (win && B.blood && B.oppDied) r.slays++;
+  r.dodge += me.nDodge || 0; r.dodgeT += me.tDodge || 0; r.block += me.nBlock || 0; r.blockT += me.tGuard || 0;
+  r.streak = win ? r.streak + 1 : 0; r.best = Math.max(r.best, r.streak); r.at = now;
+  return r;
+}
 export function publicPet(p: Pet) {
-  return { id: p.id, name: p.name, sp: p.sp, lvl: p.lvl, stage: p.stage, branch: p.branch, power: p.power, trust: Math.round(effTrust(p)), genes: p.genes, bold: p.bold, play: p.play, wounds: p.wounds || 0, wins: p.wins, losses: p.losses, gen: p.gen || 1, line: p.line, rib: topRibbons(p) };
+  return { id: p.id, name: p.name, sp: p.sp, lvl: p.lvl, stage: p.stage, branch: p.branch, power: p.power, st: p.st, stHead: p.stHead, rec: p.rec, status: p.status, trust: Math.round(effTrust(p)), genes: p.genes, bold: p.bold, play: p.play, wounds: p.wounds || 0, wins: p.wins, losses: p.losses, gen: p.gen || 1, line: p.line, rib: topRibbons(p) };
 }
 /** What the client may see. Hides food likes the player hasn't discovered yet. */
 export function clientView(S: State) {

@@ -20,7 +20,7 @@ let run: Run;
 export function initArena(r: Run) { run = r; setInterval(() => { tick().catch(e => console.error('[arena tick]', e.message)); }, 500).unref(); }
 
 /* ---------- views ---------- */
-const pub = (f: Fighter) => ({ focus: f.focus || 0, name: f.name, sp: f.sp, stage: f.stage, branch: f.branch, lvl: f.lvl, hp: f.hp, max: f.max, en: f.en, cd: f.cd, elderUsed: f.elderUsed, slot: f.slot, hist: f.hist, burn: f.burn, poison: f.poison, root: f.root, stagger: f.stagger, stun: f.stun, lastDodge: f.lastDodge, genes: f.genes, wounds: f.wounds, rib: f.rib || [], trust: f.trust, bold: f.bold, resent: f.resent, hunger: f.hunger, grudge: f.grudge, home: f.home, turns: f.turns || 0, rattled: f.rattled || 0 });
+const pub = (f: Fighter) => ({ focus: f.focus || 0, name: f.name, sp: f.sp, stage: f.stage, branch: f.branch, lvl: f.lvl, hp: f.hp, max: f.max, en: f.en, cd: f.cd, elderUsed: f.elderUsed, slot: f.slot, hist: f.hist, burn: f.burn, poison: f.poison, root: f.root, stagger: f.stagger, stun: f.stun, lastDodge: f.lastDodge, genes: f.genes, wounds: f.wounds, rib: f.rib || [], trust: f.trust, bold: f.bold, resent: f.resent, hunger: f.hunger, grudge: f.grudge, home: f.home, turns: f.turns || 0, rattled: f.rattled || 0, off: f.off || 0, def: f.def || 0, agi: f.agi || 0, foc: f.foc || 0, tape: f.tape || null });
 const moves = (f: Fighter) => (['quick', 'heavy', 'feint', 'guard', 'dodge', f.slot, 'finish'] as Move[]).map(m => ({ m, name: moveName(f, m), cost: cost(f, m), why: blocked(f, m) }));
 /** Turn fight effects (on side A or B) into 'me' / 'op' for the keeper on side i. */
 const relFx = (fx: any[] | undefined, i: number) => (fx || []).map(e => ({ ...e, on: (e.on === 'A') === (i === 0) ? 'me' : 'op' }));
@@ -33,7 +33,7 @@ export function aiView(B: any, now: number) {
     id: B.id, kind: B.kind, turn: B.turn, endsIn: B.over ? 0 : Math.max(0, B.turnAt + TURN_MS - now), startsIn: Math.max(0, B.turnAt - now),
     me: pub(B.me), opp: pub(B.opp), keeper: B.keeper ? { name: B.keeper.name, record: B.keeper.record } : null,
     oppLocked: !B.over && now >= (B.oppLockAt || 0), oppLockIn: B.over ? 0 : Math.max(0, (B.oppLockAt || 0) - now), meLocked: false, last, over: B.over, result: B.result || null, moves: B.over ? [] : moves(B.me),
-    region: B.region, rival: B.rival, maxTurns: B.maxTurns || MAX_TURNS,
+    region: B.region, rival: B.rival, maxTurns: B.maxTurns || MAX_TURNS, soft: !!B.soft,
   };
 }
 function roomView(R: Room, uid: string, now: number) {

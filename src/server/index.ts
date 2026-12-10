@@ -12,6 +12,7 @@ import { petReply, aiEnabled } from './ai.js';
 import { awardHonors } from '../game/honors.js';
 import { initTournament, enter as tEnter, withdraw as tWithdraw, ready as tReady, view as tView, testFast as tTestFast, tickNow as tTick } from './tournament.js';
 import { makeStripe, payInfo, createCheckout, handleWebhook, checkReturn, type PayDeps } from './pay.js';
+import { boards } from './boards.js';
 import { initArena, dropStaleLive, fightView, queueView, joinQueue, leaveQueue, pollQueue, liveMove, liveQuit, liveView, rooms } from './arena.js';
 
 const PORT = +(process.env.PORT || 8787);
@@ -188,6 +189,12 @@ const server = http.createServer(async (req, res) => {
       // Signed by Stripe; no player sign-in. Coins are granted from here.
       const r = await handleWebhook(pay, await readRaw(req), String(req.headers['stripe-signature'] || ''));
       return send(res, r.code, r.body);
+    }
+    // Leaderboards are public (the Discord bot posts them weekly): only names, levels and fight records.
+    if (url === '/api/boards' && req.method === 'GET') {
+      const ch = await store.kvGet('champion').catch(() => null);
+      const b = await boards(store, ch?.value).catch(e => { console.error('[boards]', e.message); return null; });
+      return send(res, 200, { boards: b });
     }
     if (url === '/api/config') return send(res, 200, { dev: DEV, testTools: TEST_TOOLS, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY, hcaptchaSiteKey: HCAPTCHA_SITE_KEY, ai: aiEnabled() });
 
