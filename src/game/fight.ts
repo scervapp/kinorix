@@ -25,9 +25,14 @@ export interface Fighter {
   root: boolean; stagger: boolean; lastDodge: boolean; hitTaken: number; home?: boolean; grudge?: number;
   genes?: any; hist: string[]; rib?: { id: string; n: number }[];
   /** Times this fight the Kino read the rival's move (capped at FOCUS_MAX); dm scales its damage (shorter spars). */
-  focus?: number; dm?: number; counter?: boolean;
+  focus?: number; dm?: number; counter?: boolean; turns?: number; rattled?: number;
 }
 
+/** Turn when sudden heat starts, and the damage multiplier on a given turn. */
+export const HEAT_TURN = 6;
+export const heatMult = (turn: number) => (turn >= HEAT_TURN ? 1 + 0.2 * (turn - HEAT_TURN + 1) : 1);
+/** Effective bond (trust minus resentment) at which a Kino starts every fight with one finisher charge. */
+export const BOND_FOCUS = 75;
 /** Build a fighter from a pet (own, rival, wild or another keeper's). */
 export function makeFighter(p: any, o: { home?: boolean; grudge?: number; slot?: 'sig' | 'elder' } = {}): Fighter {
   const role = ROLE[p.sp] || ({ hp: 1 } as any);
@@ -39,7 +44,8 @@ export function makeFighter(p: any, o: { home?: boolean; grudge?: number; slot?:
     trust: p.trust ?? 50, bold: p.bold ?? 50, resent: p.resent || 0, hunger: p.hunger ?? 80, wounds,
     hp, max, en: EN_START, cd: 0, elderUsed: false, slot: o.slot || ((p.stage || 0) >= 2 ? 'elder' : 'sig'),
     burn: 0, poison: 0, regen: 0, thorns: 0, murk: false, stun: false, root: false, stagger: false, lastDodge: false, hitTaken: 0,
-    home: o.home, grudge: o.grudge, genes: p.genes, hist: [], rib: p.rib || topRibbons(p), focus: 0,
+    home: o.home, grudge: o.grudge, genes: p.genes, hist: [], rib: p.rib || topRibbons(p),
+    focus: clamp((p.trust ?? 50) - 5 * (p.resent || 0)) >= BOND_FOCUS ? 1 : 0, // a deep bond starts the fight one charge into the finisher
   };
 }
 
@@ -66,7 +72,7 @@ export const legal = (f: Fighter) => MOVES.filter(m => !blocked(f, m));
 /** Chance the pet does what its keeper picked: about 98% at high trust, 85% at middle, 65% at low. */
 export function obeyChance(f: Fighter) {
   const t = clamp(f.trust - 5 * f.resent);
-  return clamp(0.65 + 0.33 * Math.pow(t / 100, 0.8) - 0.03 * f.wounds - (f.hunger < 20 ? 0.05 : 0), 0.4, 0.98);
+  return clamp(0.65 + 0.33 * Math.pow(t / 100, 0.8) - 0.03 * f.wounds - (f.hunger < 20 ? 0.05 : 0) - (f.rattled ? 0.1 : 0), 0.4, 0.98);
 }
 /** What the pet does on its own when it ignores its keeper, by personality. */
 export function ownMove(f: Fighter, rng: () => number): Move | 'sulk' {
@@ -110,7 +116,7 @@ export function aiPick(f: Fighter, o: Fighter, style: Style, rng: () => number =
 /* ---------- resolution ---------- */
 type Played = Move | 'sulk' | 'stunned';
 /** One visual beat for the client: on = the Kino it happened to (A or B). */
-export interface Fx { on: 'A' | 'B'; k: 'hit' | 'block' | 'dodge' | 'miss' | 'heal' | 'read'; n?: number; big?: boolean; crit?: boolean; super?: boolean }
+export interface Fx { on: 'A' | 'B'; k: 'hit' | 'block' | 'dodge' | 'miss' | 'heal' | 'read' | 'note'; t?: string; n?: number; big?: boolean; crit?: boolean; super?: boolean }
 export interface TurnOut { a: Played; b: Played; aObeyed: boolean; bObeyed: boolean; log: string[]; dmgA: number; dmgB: number; fx: Fx[] }
 
 const PRIORITY = (f: Fighter, m: Played) => m === 'quick' || (m === 'sig' && ['ember:base', 'air:base'].includes(powKey(f as any)));
@@ -123,6 +129,10 @@ const isAttackKind = (m: Played) => m === 'heavy' || m === 'feint' || m === 'sig
 export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: () => number = Math.random): TurnOut {
   const log: string[] = [], fx: Fx[] = [];
   const dealt = { A: 0, B: 0 };
+  // Sudden heat: from turn HEAT_TURN on, every hit lands 20% harder per turn and energy comes back faster.
+  const turnNo = A.turns = (A.turns || 0) + 1; Bf.turns = turnNo;
+  const heat = heatMult(turnNo);
+  if (turnNo === HEAT_TURN) { log.push('Sudden heat! Every hit lands harder from now on.'); fx.push({ on: 'A', k: 'note', t: '🔥 SUDDEN HEAT' }); }
   const side = (f: Fighter): 'A' | 'B' => (f === A ? 'A' : 'B');
   // 1. Obedience, then stun.
   const decide = (f: Fighter, pick: Move): [Played, boolean] => {
@@ -133,7 +143,8 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
     return [m, m === pick];
   };
   let [ma, oa] = decide(A, pa), [mb, ob] = decide(Bf, pb);
-  if (!oa) log.push(ma === 'sulk' ? `${A.name} ignores you and sulks.` : `${A.name} ignores you and goes for ${moveName(A, ma).toLowerCase()}.`);
+  if (!oa) { log.push(ma === 'sulk' ? `${A.name} ignores you and sulks.` : `${A.name} ignores you and goes for ${moveName(A, ma).toLowerCase()}.`); fx.push({ on: 'A', k: 'note', t: ma === 'sulk' ? 'SULKS 😤' : 'IGNORES YOU' }); }
+  if (!ob) fx.push({ on: 'B', k: 'note', t: mb === 'sulk' ? 'SULKS 😤' : 'DISOBEYS' });
   if (!ob) log.push(mb === 'sulk' ? `${Bf.name} ignores its keeper and sulks.` : `${Bf.name} ignores its keeper and goes for ${moveName(Bf, mb).toLowerCase()}.`);
   if (ma === 'stunned') log.push(`${A.name} is stunned and can't move.`);
   if (mb === 'stunned') log.push(`${Bf.name} is stunned and can't move.`);
@@ -163,6 +174,7 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
   // Casual fights: a clean dodge or block strikes back, so careful play still moves the fight along.
   const counter = (c: Fighter, t: Fighter) => {
     if (!c.counter || c.hp <= 0 || t.hp <= 0) return;
+    t.rattled = 2; // shaken for its next pick: a little less likely to obey
     const dm = Math.max(1, Math.round(base(c) * 0.6 * (c.dm || 1) * (0.9 + rng() * 0.2)));
     t.hp = Math.max(0, t.hp - dm); t.hitTaken++;
     if (t === A) dealt.B += dm; else dealt.A += dm;
@@ -173,7 +185,7 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
     if (a.murk) { a.murk = false; if (rng() < 0.7) { log.push(`${a.name} misses in the murk.`); fx.push({ on: side(d), k: 'miss' }); return 0; } }
     if (sd.evade) { log.push(`${d.name} rides the wind out of reach.`); fx.push({ on: side(d), k: 'dodge' }); return 0; }
     if (sd.dodge && !opts.noDodge && kind !== 'quick') { log.push(`${d.name} dodges ${a.name}'s ${moveName(a, kind).toLowerCase()}.`); fx.push({ on: side(d), k: 'dodge' }); counter(d, a); return 0; }
-    let dm = base(a) * mult * (0.9 + rng() * 0.2) * (a.grudge || 1) * (ra.atk || 1) * (rd.def || 1) * (a.home ? 1.15 : 1) * (a.dm || 1);
+    let dm = heat * base(a) * mult * (0.9 + rng() * 0.2) * (a.grudge || 1) * (ra.atk || 1) * (rd.def || 1) * (a.home ? 1.15 : 1) * (a.dm || 1);
     let tail = '', crit = false, sup = false;
     if (adv(a.sp, d.sp)) { dm *= 1.25; tail = ' Super effective!'; sup = true; } else if (adv(d.sp, a.sp)) dm *= 0.8;
     if (a.sp === 'ember' && d.hp < d.max / 2) dm *= 1.2;
@@ -185,7 +197,7 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
     if (d.sp === 'pud' && !d.hitTaken) dm *= 0.6;
     if (sd.shield) dm *= 0.5;
     dm = Math.max(1, Math.round(dm));
-    if (d.trust > 70 && d.hp - dm <= 0 && d.hp > d.max * 0.25 && rng() < 0.3) { dm = d.hp - 1; log.push(`${d.name} hangs on out of loyalty!`); }
+    if (d.trust > 70 && d.hp - dm <= 0 && d.hp > d.max * 0.25 && rng() < 0.3) { dm = d.hp - 1; log.push(`${d.name} hangs on out of loyalty!`); fx.push({ on: side(d), k: 'note', t: '♥ HANGS ON!' }); }
     d.hp = Math.max(0, d.hp - dm); d.hitTaken++;
     fx.push({ on: side(d), k: 'hit', n: dm, big: dm >= d.max * 0.15, crit, super: sup });
     if (d === A) dealt.B += dm; else dealt.A += dm;
@@ -280,7 +292,8 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
     if (f.thorns > 0) f.thorns--;
     f.lastDodge = m === 'dodge';
     if (m !== 'sig' && f.cd > 0) f.cd--;
-    f.en = Math.min(EN_MAX, f.en + EN_GAIN);
+    f.en = Math.min(EN_MAX, f.en + EN_GAIN + (heat > 1 ? 1 : 0));
+    if (f.rattled) f.rattled--;
     f.hist = [...f.hist, m].slice(-3);
   }
   return { a: ma, b: mb, aObeyed: oa, bObeyed: ob, log, dmgA: dealt.A, dmgB: dealt.B, fx };

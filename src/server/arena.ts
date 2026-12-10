@@ -20,7 +20,7 @@ let run: Run;
 export function initArena(r: Run) { run = r; setInterval(() => { tick().catch(e => console.error('[arena tick]', e.message)); }, 500).unref(); }
 
 /* ---------- views ---------- */
-const pub = (f: Fighter) => ({ focus: f.focus || 0, name: f.name, sp: f.sp, stage: f.stage, branch: f.branch, lvl: f.lvl, hp: f.hp, max: f.max, en: f.en, cd: f.cd, elderUsed: f.elderUsed, slot: f.slot, hist: f.hist, burn: f.burn, poison: f.poison, root: f.root, stagger: f.stagger, stun: f.stun, lastDodge: f.lastDodge, genes: f.genes, wounds: f.wounds, rib: f.rib || [] });
+const pub = (f: Fighter) => ({ focus: f.focus || 0, name: f.name, sp: f.sp, stage: f.stage, branch: f.branch, lvl: f.lvl, hp: f.hp, max: f.max, en: f.en, cd: f.cd, elderUsed: f.elderUsed, slot: f.slot, hist: f.hist, burn: f.burn, poison: f.poison, root: f.root, stagger: f.stagger, stun: f.stun, lastDodge: f.lastDodge, genes: f.genes, wounds: f.wounds, rib: f.rib || [], trust: f.trust, bold: f.bold, resent: f.resent, hunger: f.hunger, grudge: f.grudge, home: f.home, turns: f.turns || 0, rattled: f.rattled || 0 });
 const moves = (f: Fighter) => (['quick', 'heavy', 'feint', 'guard', 'dodge', f.slot, 'finish'] as Move[]).map(m => ({ m, name: moveName(f, m), cost: cost(f, m), why: blocked(f, m) }));
 /** Turn fight effects (on side A or B) into 'me' / 'op' for the keeper on side i. */
 const relFx = (fx: any[] | undefined, i: number) => (fx || []).map(e => ({ ...e, on: (e.on === 'A') === (i === 0) ? 'me' : 'op' }));
@@ -170,13 +170,15 @@ async function finish(R: Room) {
   const [W, L] = aWins ? [A, B] : [B, A];
   const turns = R.turn - 1;
   // Disconnect protection: a keeper who was gone for at least half the fight, or who gave up, never loses the Kino.
-  const prot = R.kind === 'tourney' && (!!L.quit || L.missTotal * 2 >= Math.max(1, turns));
+  // Underdog protection: a Kino UNDERDOG_GAP or more levels below its opponent is knocked out of the tournament, never killed.
+  const underdog = R.kind === 'tourney' && !L.quit && W.f.lvl - L.f.lvl >= UNDERDOG_GAP;
+  const prot = R.kind === 'tourney' && (!!L.quit || L.missTotal * 2 >= Math.max(1, turns) || underdog);
   let loserDied = false, loserSaved = false;
   const lastFor = (s: Side) => { const i = s === A ? 0 : 1; return R.last ? { turn: R.last.turn, mine: R.last.played[i], theirs: R.last.played[1 - i], picked: R.last.picked[i], obeyed: R.last.obeyed[i], log: R.last.log, revealAt: 0 } : null; };
   for (const [s, o, win] of [[L, W, false], [W, L, true]] as [Side, Side, boolean][]) {
     await run(s.uid, g => {
       g.advance();
-      g.liveEnd(R.id, { win, me: s.f, opp: o.f, keeper: { name: o.keeper, record: o.record }, turns, quit: !!s.quit, protected: !win && prot, oppDied: win && loserDied, oppSaved: win && loserSaved });
+      g.liveEnd(R.id, { win, me: s.f, opp: o.f, keeper: { name: o.keeper, record: o.record }, turns, quit: !!s.quit, protected: !win && prot, underdog: !win && underdog, oppDied: win && loserDied, oppSaved: win && loserSaved });
       const B = g.S.battle;
       if (!win) { loserDied = B?.over === 'dead'; loserSaved = !!B?.charmSaved; if (s.quit && R.kind === 'tourney') g.S.tourneyBanUntil = Date.now() + 8 * 864e5; }
       if (B) { const l = lastFor(s); if (l) B.last = l; delete B.live; B.id = R.id; B.turnAt = Date.now(); }
@@ -195,3 +197,5 @@ async function tick() {
   for (const q of queue.values()) if (now - q.seen > 30000) queue.delete(q.uid);
 }
 export { COST };
+/** Level gap at which the lower Kino in a tournament death match can't die. */
+export const UNDERDOG_GAP = 8;

@@ -1,8 +1,8 @@
 // @ts-nocheck
 // Kinorix web client. It shows state and sends intents; the server decides every outcome.
 import { createClient } from '@supabase/supabase-js';
-import { SP, EL, ROLE, REG, POW, ELD, FOODS, QDEF, CGOAL, CMIL, SHOP, GENES, UNL, GLABEL, BEATS, BREED_LVL, STUD_FEE, STUD_REWARD, FREE_CHAT_PER_DAY, need, powKey } from '../game/data';
-import { Game, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
+import { SP, EL, ROLE, REG, POW, ELD, FOODS, QDEF, CGOAL, CMIL, SHOP, GENES, UNL, GLABEL, BEATS, BREED_LVL, SPAR_CAP, MAX_LVL, STUD_FEE, STUD_REWARD, FREE_CHAT_PER_DAY, need, powKey } from '../game/data';
+import { Game, inDen, RATION_MS, RATION_TO, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
 import { petSvg, eggSvg, backdrop, stagePhoto, stateFilter, fightPhoto, kinoMedia, kinoStill, upgrade3D } from './art';
 import { closeupRibbons, rackSvg, fightRibbons, badgeShelf, newHonors } from './honors';
 import { audio } from './audio';
@@ -46,9 +46,76 @@ async function api(path, body, retried = false) {
 async function act(k, a = {}) {
   if (busy && k !== 'move') return;
   busy = true;
+  const before = S && S.pet ? snapPet(S.pet) : null;
   try { await api('act', { k, a }); audio.action(k, S); } catch { /* toast shown */ } finally { busy = false; }
+  if (before && S.pet && S.pet.id === before.id && GAIN_ACTS.includes(k)) floatGains(before, S.pet);
   if (!S.ageOk) return showSetup();
   render();
+}
+/* ---------------- progress feedback: floating gains, XP bar, level-up moment ---------------- */
+const GAIN_ACTS = ['feed', 'water', 'play', 'clean', 'train'];
+const totalXp = p => { let t = p.xp; for (let l = 1; l < p.lvl; l++) t += need(l); return t; };
+const snapPet = p => ({ id: p.id, xp: totalXp(p), trust: p.trust, hunger: p.hunger, thirst: p.thirst, mood: p.mood, clean: p.clean, energy: p.energy, power: p.power || 0 });
+/** Little "+2 XP", "+1 bond" chips that rise off the Kino after a care action, so every tap visibly counts. */
+function floatGains(o, p) {
+  const n = snapPet(p), chips = [];
+  const d = k => Math.round(n[k] - o[k]);
+  if (d('xp') > 0) chips.push(['xp', `+${d('xp')} XP`]);
+  if (n.trust - o.trust >= 0.5) chips.push(['bond', `+${Math.max(1, d('trust'))} bond ♥`]);
+  if (d('power') > 0) chips.push(['pow', `+${d('power')} power`]);
+  for (const [k, lbl] of [['hunger', 'Hunger'], ['thirst', 'Thirst'], ['clean', 'Clean'], ['mood', 'Mood']]) if (d(k) >= 5) { chips.push(['meter', `+${d(k)} ${lbl}`]); break; }
+  if (d('mood') <= -5) chips.push(['bad', `${d('mood')} Mood`]);
+  const scr = $('screen'); if (!scr || !chips.length) return;
+  scr.querySelectorAll('.gain').forEach(e => e.remove()); // a fast second tap replaces the first tap's chips
+  chips.slice(0, 3).forEach(([c, t], i) => { const e = document.createElement('b'); e.className = 'gain ' + c; e.textContent = t; e.style.animationDelay = i * 0.15 + 's'; e.style.bottom = `calc(40% + ${i * 32}px)`; scr.appendChild(e); setTimeout(() => e.remove(), 1900 + i * 150); });
+}
+/** The next thing this Kino is growing toward, so the XP bar always points at a reward. */
+function nextMilestone(p) {
+  const ex = expr(p.genes, p.lvl);
+  const gene = Object.entries(UNL).filter(([k, [a]]) => a > p.lvl && ex[k] && ex[k] !== 'none' && ex[k] !== 'plain').sort((x, y) => x[1][0] - y[1][0])[0];
+  const cand = [];
+  if (gene) cand.push([gene[1][0], `starts growing ${GLABEL[gene[0]].toLowerCase()}`]);
+  if (!p.stage) cand.push([5, 'evolves (your care picks the form)']);
+  else if (p.stage === 1) cand.push([30, `becomes an elder`]);
+  if (p.lvl < BREED_LVL) cand.push([BREED_LVL, 'can breed']);
+  if (p.lvl < MAX_LVL) cand.push([MAX_LVL, 'can become a legend']);
+  const [l, t] = cand.sort((a, b) => a[0] - b[0])[0] || [];
+  return l ? `Lv ${l}: ${t}` : 'Top level reached';
+}
+const NEEDS = [
+  ['thirst', 22, ['*licks the empty bowl* …water?', 'So thirsty…', '*pants* Water, please?']],
+  ['hunger', 22, ['*tummy rumbles*', 'Is it snack time? It feels like snack time.', '*stares at the food bowl*']],
+  ['health', 40, ['*shivers* I don\'t feel so good…', '*curls up, feverish*']],
+  ['clean', 18, ['*scratches* I\'m all itchy.', 'Ugh, I smell like a swamp.']],
+  ['mood', 20, ['Are you still there?', '*sighs and looks at you*', 'Play with me? Just for a bit?']],
+];
+let lastNeed = 0;
+/** Between taps, a Kino that needs something says so, so the meters feel like a creature asking, not numbers. */
+function askForNeeds() {
+  const p = S && S.pet; if (!p || p.status !== 'alive' || B() || TAB !== 'home' || Date.now() < bubbleT + 6000 || Date.now() - lastNeed < 40000) return;
+  if (p.koUntil > now() || inDen(S, now())) return;
+  const hit = NEEDS.find(([k, lim]) => p[k] < lim); if (!hit) return;
+  lastNeed = Date.now(); say(hit[2][(Math.random() * hit[2].length) | 0], 5000); audio.action('need', S);
+}
+let LVLUP = null; // { id, lvl, until, html } while the level-up moment is showing
+const seenLvl = {};
+/** Watch the active Kino's level; when it goes up (after any fight has closed), play the level-up moment. */
+function watchLevel() {
+  const p = S && S.pet; if (!p || p.status !== 'alive') return;
+  const seen = seenLvl[p.id], was = seen?.lvl; if (was == null || p.lvl < was) { seenLvl[p.id] = { lvl: p.lvl, stage: p.stage }; return; }
+  if (p.lvl === was || B() || TAB !== 'home') return; // hold the moment until the Kino is on screen
+  const evolved = p.stage > seen.stage; seenLvl[p.id] = { lvl: p.lvl, stage: p.stage };
+  const gained = p.lvl - was, big = evolved || Math.floor(p.lvl / 5) > Math.floor(was / 5);
+  const ex = expr(p.genes, p.lvl), grew = Object.entries(UNL).filter(([k, [a]]) => a > was && a <= p.lvl && ex[k] !== 'none' && ex[k] !== 'plain').map(([k]) => `${ex[k]} ${GLABEL[k].toLowerCase()}`);
+  const sub = evolved ? `Now a ${speciesName(p)}${grew.length ? `, growing ${grew.join(', ')}` : ''}` : grew.length ? `Growing in: ${grew.join(', ')}` : big ? `${esc(p.name)} is getting bigger and stronger` : nextMilestone(p);
+  LVLUP = { until: Date.now() + (big ? 4200 : 3000), html: `<div class="lvlup${big ? ' big' : ''}"><i class="rays"></i><div><small>${evolved ? `${esc(p.name)} evolved!` : big ? `${esc(p.name)} grew!` : 'Level up!'}</small><b>Lv ${p.lvl}</b>${gained > 1 ? `<small>+${gained} levels</small>` : ''}<em>${esc(sub)}</em></div></div>` };
+  showLvlUp();
+}
+function showLvlUp() {
+  const scr = $('screen'); if (!scr || !LVLUP || Date.now() > LVLUP.until) { LVLUP = null; return; }
+  if (scr.querySelector('.lvlup')) return;
+  scr.insertAdjacentHTML('beforeend', LVLUP.html);
+  const el = scr.querySelector('.lvlup'); setTimeout(() => { el.remove(); }, LVLUP.until - Date.now());
 }
 function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); }
 
@@ -140,9 +207,10 @@ async function start() {
       const before = S.pet && S.pet.status;
       new Game(S, { now: now(), pantryTotal: PANTRY, testTools: CFG.testTools }).advance(); // display only; the server is the authority
       if (S.pet && S.pet.status !== before) sceneKey = '';
-      renderScreen(); renderBelow(); renderHud(); audio.watch(S, FIGHT, QUEUE); if (++n % 5 === 0) renderSide();
+      watchLevel(); renderScreen(); renderBelow(); renderHud(); audio.watch(S, FIGHT, QUEUE); if (++n % 5 === 0) renderSide();
       if (n % 60 === 0 && !busy) api('state').then(render).catch(() => {});
       if (Date.now() > bubbleT) $('bubble')?.classList.remove('on');
+      if (n % 15 === 0) askForNeeds();
     }, 1000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) api('state').then(render).catch(() => {}); });
   }
@@ -288,13 +356,13 @@ function renderScreen() {
     html = `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice">${backdrop()}<path d="M120 232C150 226 170 236 200 230S260 224 290 232" stroke="#6b4a2b" stroke-width="4" stroke-dasharray="4 10" fill="none"/><rect x="150" y="150" width="100" height="56" rx="8" fill="#fff6e6" stroke="#36194a" stroke-width="3"/><text x="200" y="176" text-anchor="middle" font-family="Fredoka,sans-serif" font-size="16" fill="#36194a">${esc(p.name)} ran away</text><text x="200" y="196" text-anchor="middle" font-family="Nunito,sans-serif" font-size="12" fill="#36194a">Search before the trail goes cold</text></svg>`;
   } else {
     const st = gst(p), h = new Date().getHours();
-    key = [p.id, p.lvl, p.sp, p.stage, p.branch, p.mood > 65 ? 2 : p.mood < 30 ? 0 : 1, p.mood > 45, p.energy < 8, p.clean < 30, p.health < 40, p.wounds, h < 6 || h >= 20].join();
-    const night = h < 6 || h >= 20, asleep = !st.dead && st.energy <= 0, f = stateFilter(st);
-    html = `<div class="stage">${kinoMedia(p, { cls: 'stage-kino', alt: esc(p.name), style: f ? `filter:${f}` : '' })}<img class="stage-bowl" src="/art/props/bowl-${p.hunger > 40 ? 'full' : 'empty'}.webp" alt="">${night ? '<i class="stage-night"></i>' : ''}${asleep ? '<b class="stage-z">z<span>Z</span></b>' : ''}${p.wounds ? '<b class="stage-tag">🩹 Wounded</b>' : st.clean < 30 ? '<b class="stage-tag">Needs a bath</b>' : ''}</div><span class="zoomhint">Tap to look closer</span><div class="hud"><span class="tag">${esc(p.name)} · ${esc(speciesName(p))}</span><span class="tag">Lv ${p.lvl}</span></div>`;
+    key = [p.id, inDen(S, now()), p.lvl, p.sp, p.stage, p.branch, p.mood > 65 ? 2 : p.mood < 30 ? 0 : 1, p.mood > 45, p.energy < 8, p.clean < 30, p.health < 40, p.wounds, h < 6 || h >= 20].join();
+    const night = h < 6 || h >= 20, den = inDen(S, now()), asleep = den || (!st.dead && st.energy <= 0), f = stateFilter(st);
+    html = `<div class="stage">${kinoMedia(p, { cls: 'stage-kino', alt: esc(p.name), style: f ? `filter:${f}` : '' })}<img class="stage-bowl" src="/art/props/bowl-${p.hunger > 40 ? 'full' : 'empty'}.webp" alt="">${night ? '<i class="stage-night"></i>' : ''}${asleep ? '<b class="stage-z">z<span>Z</span></b>' : ''}${den ? '<b class="stage-tag">😴 In the den</b>' : p.wounds ? '<b class="stage-tag">🩹 Wounded</b>' : st.clean < 30 ? '<b class="stage-tag">Needs a bath</b>' : ''}</div><span class="zoomhint">Tap to look closer</span><div class="hud"><span class="tag">${esc(p.name)} · ${esc(speciesName(p))}</span><span class="tag">Lv ${p.lvl}</span></div>`;
     if (false) html = `<svg viewBox="0 -70 400 330" preserveAspectRatio="xMidYMax slice">${backdrop(S.region)}<g transform="translate(300 204)"><ellipse cx="22" cy="24" rx="26" ry="5" fill="#000" opacity=".15"/><path d="M0 8h44l-6 16H6Z" fill="#e5484d"/><ellipse cx="22" cy="8" rx="22" ry="5" fill="#c23a3f"/><ellipse cx="22" cy="7" rx="16" ry="3" fill="${p.hunger > 40 ? '#c98a4a' : '#7a3030'}"/></g><g transform="translate(80 -8) scale(1.2)"><g class="bob">${petSvg(p.sp, p.stage, p.branch, st)}</g></g></svg><span class="zoomhint">Tap to look closer</span><div class="hud"><span class="tag">${esc(p.name)} · ${esc(speciesName(p))}</span><span class="tag">Lv ${p.lvl}</span></div>`;
   }
   el.classList.toggle('home', !!(p && !b && p.status === 'alive'));
-  if (key !== sceneKey) { sceneKey = key; el.innerHTML = html + '<div class="bubble" id="bubble"></div>'; upgrade3D(el); if (Date.now() < bubbleT) { $('bubble').classList.add('on'); $('bubble').textContent = bubbleTxt; } }
+  if (key !== sceneKey) { sceneKey = key; el.innerHTML = html + '<div class="bubble" id="bubble"></div>'; upgrade3D(el); if (Date.now() < bubbleT) { $('bubble').classList.add('on'); $('bubble').textContent = bubbleTxt; } showLvlUp(); }
 }
 
 const ICONS = [
@@ -325,29 +393,49 @@ function renderBelow() {
   if (p.status === 'gone') { el.innerHTML = `<div class="actions"><button class="btn" data-act="search">Search for ${esc(p.name)} (${3 - p.searches} tries left)</button></div>`; return; }
   if (p.status !== 'alive') { const nx = S.roster.find(x => x.status !== 'dead'); el.innerHTML = `<div class="actions"><button class="btn" data-act="again">${nx ? 'Go to ' + esc(nx.name) : 'Hatch a new egg'}</button></div>`; return; }
   const m = [['Hunger', 'hunger', '#ffc83d'], ['Thirst', 'thirst', '#7fd0ff'], ['Mood', 'mood', '#ff8fb1'], ['Energy', 'energy', '#b9a4ff'], ['Health', 'health', '#6dbb5a'], ['Clean', 'clean', '#d9c6ea']];
-  if (fresh) el.innerHTML = `<div class="meters" id="meters">${m.map(([n, k, c]) => `<span>${n}</span><div class="bar"><b id="m-${k}" style="background:${c}"></b></div><span id="v-${k}"></span>`).join('')}</div><div class="icons" id="acts">${ICONS.map(([attr, id, label, svg, cls]) => `<button class="ibtn${cls ? ' ' + cls : ''}" ${attr} ${id ? `id="${id}"` : ''} aria-label="${label}"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>${id === 'waterb' ? '<i id="watern"></i>' : ''}</span><small>${label}</small></button>`).join('')}</div><div class="actions" id="acts2"><button class="btn alt" id="wakeb" data-act="wake" hidden></button><button class="btn alt" id="breedb" data-act="breedopen"></button><button class="btn alt" id="studb" data-act="stud" hidden></button><button class="btn" id="honorb" data-act="honor" hidden>Honor as a legend</button></div><p class="stat" id="stat"></p>`;
+  if (fresh) el.innerHTML = `<div class="xprow"><span id="xpl"></span><div class="bar"><b id="xpb"></b></div><span id="xpv"></span></div><div class="meters" id="meters">${m.map(([n, k, c]) => `<span>${n}</span><div class="bar"><b id="m-${k}" style="background:${c}"></b></div><span id="v-${k}"></span>`).join('')}</div><div class="icons" id="acts">${ICONS.map(([attr, id, label, svg, cls]) => `<button class="ibtn${cls ? ' ' + cls : ''}" ${attr} ${id ? `id="${id}"` : ''} aria-label="${label}"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>${id === 'waterb' ? '<i id="watern"></i>' : ''}</span><small>${label}</small></button>`).join('')}</div><div class="actions" id="acts2"><button class="btn alt" id="wakeb" data-act="wake" hidden></button><button class="btn alt" id="rationb" data-act="ration" hidden>Free emergency ration</button><button class="btn alt" id="denb"></button><button class="btn alt" id="breedb" data-act="breedopen"></button><button class="btn alt" id="studb" data-act="stud" hidden></button><button class="btn" id="honorb" data-act="honor" hidden>Honor as a legend</button></div><p class="stat" id="stat"></p>`;
   for (const [, k, c] of m) { const v = Math.round(p[k]); $('m-' + k).style.width = v + '%'; $('m-' + k).style.background = v < 20 ? '#e5484d' : c; $('v-' + k).textContent = v; }
   $('watern').textContent = S.inv.Water || 0;
+  const top = p.lvl >= MAX_LVL, capped = !top && p.lvl >= SPAR_CAP;
+  $('xpl').textContent = 'Lv ' + p.lvl; $('xpb').style.width = (top ? 100 : Math.min(100, (p.xp / need(p.lvl)) * 100)) + '%';
+  $('xpv').textContent = top ? 'Max' : `${p.xp}/${need(p.lvl)} XP${capped ? ' · ranked only' : ''}`;
   const ko = p.koUntil > now(), koLeft = Math.max(0, (p.koUntil || 0) - now());
   for (const id of ['sparb', 'forageb', 'rankedb', 'trainb']) $(id).disabled = ko || p.rest > 0;
   $('wakeb').hidden = !ko; if (ko) $('wakeb').textContent = `Wake now (${wakeCost(p, now())} coins)`;
   $('honorb').hidden = p.lvl < 50;
+  const den = inDen(S, now()), denWait = !den && S.denNext > now();
+  $('denb').dataset.act = den ? 'denoff' : 'den'; $('denb').disabled = denWait;
+  $('denb').textContent = den ? `Wake from the den (asleep until ${new Date(S.den.until).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })})` : denWait ? `Den opens again in ${Math.ceil((S.denNext - now()) / 3600e3)}h` : 'Going away? Den: pause needs for 48h';
+  $('rationb').hidden = den || (p.hunger >= RATION_TO && p.thirst >= RATION_TO) || (S.rationAt && now() < S.rationAt + RATION_MS);
+  for (const id of ['sparb', 'forageb', 'rankedb', 'trainb']) if (den) $(id).disabled = true;
   $('breedb').textContent = p.lvl >= BREED_LVL ? (p.rest > 0 ? `Resting ${Math.ceil(p.rest / 60)}h` : 'Breed') : 'Breed: unlocks at Lv 20'; $('breedb').disabled = p.lvl < BREED_LVL || p.rest > 0; $('breedb').hidden = p.lvl < BREED_LVL;
   $('studb').hidden = p.lvl < BREED_LVL; $('studb').textContent = p.stud ? 'Open to other keepers: on' : 'Open to other keepers: off'; $('studb').dataset.on = p.stud ? '0' : '1';
-  $('stat').textContent = [`Gen ${p.gen || 1} of the ${p.line || p.name} line`, p.wounds ? `${p.wounds} wound${p.wounds > 1 ? 's' : ''}` : '', p.rest > 0 ? `resting ${Math.ceil(p.rest / 60)}h` : '', ko ? `knocked out, wakes in ${Math.floor(Math.ceil(koLeft / 6e4) / 60)}h ${Math.ceil(koLeft / 6e4) % 60}m` : '', p.ancestor ? `spirit of ${p.ancestor}` : ''].filter(Boolean).join(' · ');
+  $('stat').textContent = ['Next: ' + nextMilestone(p).replace(': ', ', '), `Gen ${p.gen || 1} of the ${p.line || p.name} line`, p.wounds ? `${p.wounds} wound${p.wounds > 1 ? 's' : ''}` : '', p.rest > 0 ? `resting ${Math.ceil(p.rest / 60)}h` : '', ko ? `knocked out, wakes in ${Math.floor(Math.ceil(koLeft / 6e4) / 60)}h ${Math.ceil(koLeft / 6e4) % 60}m` : '', p.ancestor ? `spirit of ${p.ancestor}` : ''].filter(Boolean).join(' · ');
 }
 
 function fightPanel(b, p) {
   const ph = phase(), R = FT.reveal, o = b.opp;
   const pips = (n, c) => `<span class="pips">${Array.from({ length: 10 }, (_, i) => `<i style="background:${i < n ? c : 'transparent'}"></i>`).join('')}</span>`;
   const hist = o.hist?.length ? `Rival's last moves: ${o.hist.map(m => esc(moveLabel(o, m))).join(', ')}` : 'No moves yet.';
-  const head = `${b.kind === 'tourney' ? '<p style="margin:10px 0 0"><span class="deathtag">Death match · weekend tournament</span></p>' : ''}<div class="fhead"><span>Turn ${Math.min(b.turn, b.maxTurns || 12)} of ${b.maxTurns || 12}</span><span class="focus" title="Win a turn (beat the rival's move or hit harder) to charge it. At 3 your finisher unlocks.">Finisher ${[0, 1, 2].map(i => `<i class="${i < (b.me.focus || 0) ? 'on' : ''}"></i>`).join('')}</span><span>Your energy ${pips(b.me.en, 'var(--sun)')}</span><span>Rival energy ${pips(o.en, '#e5484d')}</span></div>${b.turn <= 1 ? fightRibbons(b.me, o) : ''}`;
+  const head = `${b.kind === 'tourney' ? '<p style="margin:10px 0 0"><span class="deathtag">Death match · weekend tournament</span></p>' : ''}<div class="fhead"><span>Turn ${Math.min(b.turn, b.maxTurns || 12)} of ${b.maxTurns || 12}</span><span class="focus" title="Win a turn (beat the rival's move or hit harder) to charge it. At 3 your finisher unlocks.">Finisher ${[0, 1, 2].map(i => `<i class="${i < (b.me.focus || 0) ? 'on' : ''}"></i>`).join('')}</span><span>Your energy ${pips(b.me.en, 'var(--sun)')}</span><span>Rival energy ${pips(o.en, '#e5484d')}</span><span class="focus rival" title="The rival's finisher. At 3 it can unleash it.">Rival finisher ${[0, 1, 2].map(i => `<i class="${i < (o.focus || 0) ? 'on' : ''}"></i>`).join('')}</span></div><p class="note fread">${fightRead(b)}</p>${b.turn <= 1 ? fightRibbons(b.me, o) : ''}`;
   const rv = R && (ph === 'reveal' || ph === 'over') ? `<div class="reveal">${R.log.slice(0, 4).map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
-  if (ph === 'over') return `${rv}<div class="confirm"><h3>${b.over === 'win' ? `${esc(p.name)} wins!` : b.over === 'dead' ? `${esc(b.me.name)} has fallen` : `${esc(b.me.name)} is knocked out`}</h3><p>${esc(b.result || '')}</p><div class="actions"><button class="btn" data-act="home">Back to the meadow</button></div></div>`;
+  if (ph === 'over') return `${rv}<div class="confirm"><h3>${b.over === 'win' ? `${esc(p.name)} wins!` : b.over === 'dead' ? `${esc(b.me.name)} has fallen` : b.soft ? `${esc(b.me.name)} is worn out` : `${esc(b.me.name)} is knocked out`}</h3><p>${esc(b.result || '')}</p><div class="actions"><button class="btn" data-act="home">Back to the meadow</button></div></div>`;
   if (ph === 'reveal') return head + rv;
   if (ph === 'wait') return `${head}<div class="confirm"><h3>Locked in${FT.locked && FT.locked.m !== '?' ? ': ' + esc(moveLabel(b.me, FT.locked.m)) : ''}</h3><p id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</p></div>`;
   const started = Date.now() >= FT.start;
   return `${head}<div class="ftimer"><b id="ftimer"></b></div><p class="note fline"><span id="fsecs"></span> · <span id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</span> · ${hist}</p><div class="moves">${b.moves.filter(x => x.m !== 'finish' || !x.why).map(x => `<button class="move${x.m === 'finish' ? ' finish' : ''}${!x.why && MOVE_BEATS[x.m]?.includes(o.hist?.[o.hist.length - 1]) ? ' good' : ''}" data-move="${x.m}" ${x.why || !started ? 'disabled' : ''} title="${esc(MOVE_TIP[x.m] || '')}"><b>${MOVE_ICON[x.m] || ''} ${esc(x.name)}</b><small>${x.cost ? x.cost + ' energy' : 'free'}${x.why ? ' · ' + esc(x.why) : ''}</small><small class="tip">${esc(MOVE_TIP[x.m] || (x.m === 'elder' ? ELD[p.sp][1] : x.m === 'finish' ? 'Unstoppable: can\'t be dodged, pierces guard.' : POW[powKey(p)]?.[1] || ''))}</small></button>`).join('')}</div><p class="note fline">⚡ beats 💨 · 🛡️ blocks ⚡ · 🌀 breaks 🛡️ · 💨 beats 💥 and 🌀 · 💥 beats ⚡ and 🌀. Glowing moves beat the rival's last move. Win 3 turns to unlock a 🔥 finisher.</p><div class="actions"><button class="btn alt" data-fight="forfeit">Give up</button></div>`;
+}
+/** What a keeper can read before picking: their own Kino's bond, and the rival's temperament and habits so far. */
+function fightRead(b) {
+  const me = b.me, o = b.opp, bond = Math.round(Math.max(0, Math.min(100, (me.trust ?? 50) - 5 * (me.resent || 0))));
+  const obey = Math.round(Math.max(0.4, Math.min(0.98, 0.65 + 0.33 * Math.pow(bond / 100, 0.8) - 0.03 * (me.wounds || 0) - ((me.hunger ?? 80) < 20 ? 0.05 : 0))) * 100);
+  const mine = `♥ Bond ${bond}: obeys about ${obey}% of the time${me.resent >= 2 ? ', may sulk (resentful)' : bond >= 75 ? ', started 1 charge into its finisher' : ''}`;
+  const temper = (o.bold ?? 50) > 62 ? 'Hot-headed: if it disobeys it swings a heavy blow' : (o.bold ?? 50) < 38 ? 'Timid: if it disobeys it guards' : '';
+  const h = o.hist || [], n = h.length, att = h.filter(m => ATTACKS.includes(m)).length, def = h.filter(m => m === 'guard' || m === 'dodge').length;
+  const habit = n < 3 ? '' : att / n >= 0.6 ? `Plays aggressive (${att} of ${n} attacks)` : def / n >= 0.6 ? `Plays defensive (${def} of ${n} guards/dodges)` : h.filter(m => m === 'feint').length >= 2 ? 'Likes to feint' : 'Mixes it up';
+  const next = (me.turns || 0) + 1, heat = next >= 6 ? `🔥 Sudden heat: hits x${(1 + 0.2 * (next - 5)).toFixed(1)}` : next === 5 ? 'Sudden heat starts next turn' : '';
+  const ctx = [heat, me.grudge > 1 && `${me.name} holds a grudge: hits 15% harder`, o.grudge > 1 && `${o.name} holds a grudge`, me.home && `${me.name} is on home ground: +15%`, o.home && `${o.name} is on home ground`, o.rattled && `${o.name} looks rattled after that counter (less likely to obey)`, me.rattled && `${me.name} is rattled (less likely to obey)`, (me.hunger ?? 80) < 20 && `${me.name} is hungry and distracted`];
+  return [mine, temper, habit, ...ctx].filter(Boolean).map(esc).join(' · ');
 }
 const MOVE_ICON = { quick: '⚡', heavy: '💥', feint: '🌀', guard: '🛡️', dodge: '💨', sig: '✨', elder: '👑', finish: '🔥' };
 const MOVE_BEATS = { quick: ['dodge'], heavy: ['quick', 'feint'], feint: ['guard'], guard: ['quick'], dodge: ['heavy', 'feint'] };
@@ -364,12 +452,12 @@ function revealFx(b, p) {
   const o = b.opp, mine = R.mine, theirs = R.theirs, fx = R.fx || [];
   const tOp = 0.75, tMe = 1.45; // when each Kino's attack lands (the rival's after yours)
   const pop = (e, i, t) => {
-    const lbl = e.k === 'hit' ? `−${e.n}` : e.k === 'heal' ? `+${e.n}` : e.k === 'block' ? 'BLOCKED!' : e.k === 'dodge' ? 'DODGED!' : e.k === 'miss' ? 'MISS' : e.k === 'read' ? (e.n >= 3 ? '🔥 FINISHER READY!' : `TURN WON ${e.n}/3`) : '';
-    const extra = e.k === 'hit' && (e.crit || e.super) ? `<small>${e.crit ? 'CRIT!' : 'SUPER!'}</small>` : '';
+    const lbl = e.k === 'note' ? esc(e.t || '') : e.k === 'hit' ? `−${e.n}` : e.k === 'heal' ? `+${e.n}` : e.k === 'block' ? 'BLOCKED!' : e.k === 'dodge' ? 'DODGED!' : e.k === 'miss' ? 'MISS' : e.k === 'read' ? (e.n >= 3 ? '🔥 FINISHER READY!' : `TURN WON ${e.n}/3`) : '';
+    const extra = e.k === 'hit' && (e.crit || e.super) ? `<small>${e.crit ? '♥ BOND CRIT!' : 'SUPER!'}</small>` : '';
     return `<b class="pop ${e.on} ${e.k}${e.big ? ' big' : ''}" style="animation-delay:${(t + i * 0.22).toFixed(2)}s">${lbl}${extra}</b>`;
   };
   let iMe = 0, iOp = 0;
-  const pops = fx.map(e => e.k === 'read' ? pop(e, 0, 1.9) : e.on === 'op' ? pop(e, iOp++, tOp) : pop(e, iMe++, e.k === 'heal' ? tOp : tMe)).join('');
+  const pops = fx.map(e => e.k === 'note' ? pop(e, 0, 0.2) : e.k === 'read' ? pop(e, 0, 1.9) : e.on === 'op' ? pop(e, iOp++, tOp) : pop(e, iMe++, e.k === 'heal' ? tOp : tMe)).join('');
   const bigHit = fx.some(e => e.k === 'hit' && e.big);
   const special = m => m === 'sig' || m === 'elder' || m === 'finish';
   const layer = `<div class="vsban"><span>${MOVE_ICON[mine] || '…'} ${esc(moveLabel(b.me, mine))}</span><em>vs</em><span>${esc(moveLabel(o, theirs))} ${MOVE_ICON[theirs] || '…'}</span></div>${special(mine) ? burst(p.sp, 'op', tOp - 0.1) : ''}${special(theirs) ? burst(o.sp, 'me', tMe - 0.1) : ''}${pops}${bigHit ? '<i class="quake"></i>' : ''}`;
@@ -439,7 +527,7 @@ function renderTourney() {
   if (T.status === 'signup') {
     body += `<p class="note">${T.entries.length} entered · prize pool ${T.pool} coins · needs ${T.min} to run.</p>`;
     if (T.entered) body += `<div class="tbox">You're in with ${esc(T.entries.find(e => e && e.me)?.name || '')}. Keep it healthy and awake for Saturday.<div class="actions"><button class="btn alt" data-tour="withdraw">Withdraw and get ${T.fee} coins back</button></div></div>`;
-    else if (TENTER && p) body += `<div class="tbox warn"><b>If ${esc(p.name)} loses a fight in this tournament, it dies.</b><p class="note">A guardian charm saves it once. Losing because your connection dropped for most of a fight only knocks it out. Winning a death match earns the fallen Kino's trophy and a bloodline egg.</p><div class="row"><input id="tname" maxlength="20" placeholder="Type ${esc(p.name)} to confirm" aria-label="Type your Kino's name to confirm"><button class="btn risk" data-tour="enter">Enter (${T.fee} coins)</button></div><div class="actions"><button class="btn alt" data-tour="cancel">Not now</button></div></div>`;
+    else if (TENTER && p) body += `<div class="tbox warn"><b>If ${esc(p.name)} loses a fight in this tournament, it dies.</b><p class="note">A guardian charm saves it once. Losing because your connection dropped for most of a fight only knocks it out, and so does losing to a Kino 8 or more levels above it. First-round pairs are matched by level. Winning a death match earns the fallen Kino's trophy and a bloodline egg.</p><div class="row"><input id="tname" maxlength="20" placeholder="Type ${esc(p.name)} to confirm" aria-label="Type your Kino's name to confirm"><button class="btn risk" data-tour="enter">Enter (${T.fee} coins)</button></div><div class="actions"><button class="btn alt" data-tour="cancel">Not now</button></div></div>`;
     else if (T.champion?.me && p && T.champion.name === p.name) body += `<p class="note">${esc(p.name)} is the champion, so it skips the bracket and defends the title on Sunday night.</p>`;
     else body += `<div class="actions"><button class="btn risk" data-tour="open" ${p && p.status === 'alive' && p.lvl >= T.lvl && !p.wounds ? '' : 'disabled'}>${p && p.lvl >= T.lvl ? (p.wounds ? 'Heal wounds to enter' : `Enter ${esc(p.name)}`) : `Entry needs level ${T.lvl}`}</button></div>`;
   } else if (T.status === 'cancelled') body += '<p class="note">This weekend was called off for lack of entries. Fees were refunded. Sign-ups reopen Monday.</p>';
@@ -511,7 +599,7 @@ function renderHud() {
   }
 }
 function renderHonors() { const el = $('honors'); if (!el) return; const h = badgeShelf(S); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } newHonors(S).slice(0, 4).forEach((t, i) => setTimeout(() => toast(t), i * 1800)); }
-function render() { if (!S) return; renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); renderHonors(); audio.watch(S, FIGHT, QUEUE); }
+function render() { if (!S) return; watchLevel(); renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); renderHonors(); audio.watch(S, FIGHT, QUEUE); }
 const resetUi = () => { FOOD = REGPICK = BREED = false; };
 
 /* ---------------- input ---------------- */

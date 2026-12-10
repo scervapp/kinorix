@@ -54,6 +54,7 @@ test('neglect for days kills a pet and leaves a grave', () => {
 test('spar to the end: both sides pick, the loser is knocked out, never killed', () => {
   const S = freshState(T0);
   play(S, 'hatch', { sp: 'ember', name: 'Blaze' });
+  play(S, 'tlvl'); S.pet.energy = 100; // knockouts start at level 5; younger Kinos only get tired
   play(S, 'spar');
   assert.ok(S.battle && !S.battle.over);
   play(S, 'feed', { food: 'Fish' });
@@ -129,7 +130,8 @@ test('breeding with a real player sends them a stud fee and makes an egg', () =>
   const O = freshState(T0); O.pet = { ...S.pet, id: 'p-other', name: 'Champ', mem: [] };
   const c0 = O.coins; new Game(O, { now: T0 }).applyInbox([g.inbox[0] as any]);
   assert.equal(O.coins, c0 + 60);
-  // hatch after 36h
+  // hatch after 36h (Zip survives the wait now, so make room)
+  S.extra = 1;
   play(S, 'hatchEgg', { i: 0, name: 'Kid' }, T0 + 37 * 3600e3);
   assert.equal(S.pet.name, 'Kid');
   assert.equal(S.pet.gen, 2);
@@ -155,4 +157,29 @@ test('test tools are off without the flag', () => {
   const S = freshState(T0);
   const g = new Game(S, { now: T0 }); g.act('tcoin');
   assert.equal(S.coins, 50);
+});
+
+test('neglect safety: survives about 2 days alone, den pauses needs, free ration, gentle first spars', () => {
+  const H = 3600e3, adv = (S: any, at: number) => new Game(S, { now: at }).advance();
+  const fresh = () => { const S = freshState(T0); play(S, 'setup', { by: 1990, bm: 1, terms: true, name: 'K' }); play(S, 'hatch', { sp: 'ember', name: 'Sparky' }); Object.assign(S.pet, { hunger: 100, thirst: 100, mood: 100, clean: 100, health: 100 }); return S; };
+  const S = fresh();
+  adv(S, T0 + 24 * H); assert.equal(S.pet.status, 'alive', 'a school day plus a night is survivable');
+  adv(S, T0 + 40 * H); assert.equal(S.pet.status, 'alive', 'still alive after 40 hours');
+  adv(S, T0 + 72 * H); assert.ok(['dead', 'gone'].includes(S.pet.status), 'three days of neglect costs the Kino');
+
+  const D = fresh();
+  play(D, 'den', {}, T0); assert.ok(D.den);
+  adv(D, T0 + 47 * H); assert.equal(Math.round(D.pet.hunger), 100, 'needs are frozen in the den');
+  play(D, 'feed', { food: 'Fish' }, T0 + 47 * H); assert.equal(D.inv.Fish, 4, 'no care while in the den');
+  adv(D, T0 + 50 * H); assert.ok(D.pet.hunger < 100, 'needs tick again after 48 hours');
+  play(D, 'den', {}, T0 + 51 * H); assert.equal(D.den.until, T0 + 48 * H, 'den has a cooldown');
+
+  const R = fresh(); R.pet.hunger = 5; R.pet.thirst = 5; const mood = R.pet.mood, trust = R.pet.trust;
+  play(R, 'ration', {}, T0); assert.equal(R.pet.hunger, 40); assert.equal(R.pet.thirst, 40); assert.equal(R.pet.mood, mood); assert.equal(R.pet.trust, trust);
+  R.pet.hunger = 5; play(R, 'ration', {}, T0 + H); assert.ok(R.pet.hunger < 40, 'ration is once every 8 hours');
+
+  const F = fresh(); new Game(F, { now: T0 }).startFight(F.pet, 'spar');
+  const g = new Game(F, { now: T0 }); g.fightEnd(F.pet, false, F.battle);
+  assert.ok(!(F.pet.koUntil > T0), 'a young Kino is not knocked out by a lost spar'); assert.equal(F.pet.wounds || 0, 0);
+  for (let i = 0; i < 30; i++) { const X = fresh(); new Game(X, { now: T0 }).startFight(X.pet, 'spar'); assert.notEqual(X.battle.opp.sp, 'pud', 'no element-edge rivals for young Kinos'); }
 });
