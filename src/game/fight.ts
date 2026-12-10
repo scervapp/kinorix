@@ -116,7 +116,7 @@ export function aiPick(f: Fighter, o: Fighter, style: Style, rng: () => number =
 /* ---------- resolution ---------- */
 type Played = Move | 'sulk' | 'stunned';
 /** One visual beat for the client: on = the Kino it happened to (A or B). */
-export interface Fx { on: 'A' | 'B'; k: 'hit' | 'block' | 'dodge' | 'miss' | 'heal' | 'read' | 'note'; t?: string; n?: number; big?: boolean; crit?: boolean; super?: boolean }
+export interface Fx { on: 'A' | 'B'; k: 'hit' | 'block' | 'dodge' | 'miss' | 'heal' | 'read' | 'note'; t?: string; n?: number; big?: boolean; crit?: boolean; super?: boolean; counter?: boolean }
 export interface TurnOut { a: Played; b: Played; aObeyed: boolean; bObeyed: boolean; log: string[]; dmgA: number; dmgB: number; fx: Fx[] }
 
 const PRIORITY = (f: Fighter, m: Played) => m === 'quick' || (m === 'sig' && ['ember:base', 'air:base'].includes(powKey(f as any)));
@@ -178,7 +178,7 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
     const dm = Math.max(1, Math.round(base(c) * 0.6 * (c.dm || 1) * (0.9 + rng() * 0.2)));
     t.hp = Math.max(0, t.hp - dm); t.hitTaken++;
     if (t === A) dealt.B += dm; else dealt.A += dm;
-    fx.push({ on: side(t), k: 'hit', n: dm }); log.push(`${c.name} counters for ${dm}!`);
+    fx.push({ on: side(t), k: 'hit', n: dm, counter: true }); log.push(`${c.name} counters for ${dm}!`);
   };
   const hit = (a: Fighter, d: Fighter, mult: number, kind: Played, opts: { pierce?: boolean; noDodge?: boolean } = {}) => {
     const sd = stance.get(d)!, ra = ROLE[a.sp] || ({} as any), rd = ROLE[d.sp] || ({} as any);

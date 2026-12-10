@@ -3,7 +3,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { SP, EL, ROLE, REG, POW, ELD, FOODS, QDEF, CGOAL, CMIL, SHOP, GENES, UNL, GLABEL, BEATS, BREED_LVL, SPAR_CAP, MAX_LVL, STUD_FEE, STUD_REWARD, FREE_CHAT_PER_DAY, need, powKey } from '../game/data';
 import { Game, inDen, RATION_MS, RATION_TO, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
-import { petSvg, eggSvg, backdrop, stagePhoto, stateFilter, fightPhoto, kinoMedia, kinoStill, upgrade3D } from './art';
+import { petSvg, eggSvg, backdrop, stagePhoto, stateFilter, fightPhoto, kinoMedia, kinoStill, upgrade3D, grab3D, reuse3D } from './art';
 import { closeupRibbons, rackSvg, fightRibbons, badgeShelf, newHonors } from './honors';
 import { audio } from './audio';
 
@@ -344,10 +344,13 @@ function renderScreen() {
     key = ['b', b.id, ph, mh, oh, b.over, b.me.burn, b.opp.burn, b.me.poison, b.opp.poison, b.me.root, b.opp.root, b.me.stagger, b.opp.stagger, b.me.en, o.en, b.me.focus, o.focus].join();
     const fx = c => [c.burn && 'Burned', c.poison && 'Poison x' + c.poison, c.root && 'Rooted', c.stagger && 'Staggered', c.stun && 'Stunned', c.wounds && c.wounds + ' wound' + (c.wounds > 1 ? 's' : '')].filter(Boolean).join(' · ');
         const meDown = done && b.over === 'lose', opDown = done && b.over === 'win';
-    const rf = ph === 'reveal' ? revealFx(b, p) : { me: '', op: '', layer: '' };
+    const rf = ph === 'reveal' ? revealFx(b, p) : { me: '', op: '', layer: '', fxMe: [], fxOp: [] };
+    // rim telegraphs on the 3D Kinos: gold pulse when a finisher is ready, red flare in sudden heat
+    const heat = !b.over && (b.me.turns || 0) + 1 >= 6 ? ' red' : '';
+    const glowMe = ((b.me.focus || 0) >= 3 && !b.over ? 'gold' : '') + heat, glowOp = ((o.focus || 0) >= 3 && !b.over ? 'gold' : '') + heat;
     const prevHp = side => (ph === 'reveal' && FT.prev ? FT.prev[side] : null);
     const drain = (side, max, delay) => { const pv = prevHp(side); return pv != null && pv !== (side === 'me' ? mh : oh) ? `;--from:${(pv / max) * 100}%;animation:drain .5s ease-out ${delay}s backwards` : ''; };
-    html = `<div class="duel">${kinoMedia(p, { cls: `duel-me${meDown ? ' down' : ''}${rf.me}`, clip: !meDown && rf.me.includes('lunge') ? 'attack' : 'idle', fallback: fightPhoto(p.sp, p.stage) })}${kinoMedia(o, { cls: `duel-op${opDown ? ' down' : ''}${rf.op}`, clip: !opDown && rf.op.includes('lunge') ? 'attack' : 'idle', fallback: fightPhoto(o.sp, o.stage) })}${rf.layer}</div><div class="hp"><div>${esc(p.name)} · ${EL[p.sp]} · ${mh}/${b.me.max}<i><b style="width:${(mh / b.me.max) * 100}%${drain('me', b.me.max, 1.45)}"></b></i>${fightGauges(b.me, 'var(--sun)')}<small>${fx(b.me)}</small></div><div>${b.keeper ? `<span class="keeper">${esc(b.keeper.name)} · ${b.keeper.record.w}–${b.keeper.record.l}</span><br>` : ''}${esc(o.name)} · ${EL[o.sp]} · Lv ${o.lvl}<i><b style="width:${(oh / o.max) * 100}%;background:#e5484d${drain('opp', o.max, 0.75)}"></b></i>${fightGauges(o, '#e5484d', true)}<small>${fx(o)}</small></div></div>`;
+    html = `<div class="duel">${kinoMedia(p, { cls: `duel-me${meDown ? ' down' : ''}${rf.me}`, clip: !meDown && rf.me.includes('lunge') ? 'attack' : 'idle', fallback: fightPhoto(p.sp, p.stage), k3d: { fx: rf.fxMe, glow: glowMe } })}${kinoMedia(o, { cls: `duel-op${opDown ? ' down' : ''}${rf.op}`, clip: !opDown && rf.op.includes('lunge') ? 'attack' : 'idle', fallback: fightPhoto(o.sp, o.stage), k3d: { fx: rf.fxOp, glow: glowOp } })}${rf.layer}</div><div class="hp"><div>${esc(p.name)} · ${EL[p.sp]} · ${mh}/${b.me.max}<i><b style="width:${(mh / b.me.max) * 100}%${drain('me', b.me.max, 1.45)}"></b></i>${fightGauges(b.me, 'var(--sun)')}<small>${fx(b.me)}</small></div><div>${b.keeper ? `<span class="keeper">${esc(b.keeper.name)} · ${b.keeper.record.w}–${b.keeper.record.l}</span><br>` : ''}${esc(o.name)} · ${EL[o.sp]} · Lv ${o.lvl}<i><b style="width:${(oh / o.max) * 100}%;background:#e5484d${drain('opp', o.max, 0.75)}"></b></i>${fightGauges(o, '#e5484d', true)}<small>${fx(o)}</small></div></div>`;
   } else if (['dead', 'lost', 'legend'].includes(p.status)) {
     key = 'dead' + p.status;
     html = `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice">${backdrop()}${p.status !== 'lost' ? `<ellipse cx="200" cy="232" rx="60" ry="9" fill="#000" opacity=".2"/><path d="M160 232V150C160 118 240 118 240 150V232Z" fill="${p.status === 'legend' ? '#f2c94c' : '#b7aebf'}" stroke="#4a3f52" stroke-width="3"/><path d="M168 228V152C168 128 192 124 200 124" stroke="#fff" stroke-width="4" opacity=".4" fill="none"/><text x="200" y="168" text-anchor="middle" font-family="Fredoka,sans-serif" font-size="20" fill="#36194a">${esc(p.name)}</text><text x="200" y="192" text-anchor="middle" font-family="Nunito,sans-serif" font-size="13" fill="#36194a">Lv ${p.lvl} · ${esc(speciesName(p))}</text><circle cx="170" cy="230" r="6" fill="#ff8fb1"/><circle cx="182" cy="232" r="5" fill="#ffc83d"/>` : `<path d="M150 232l50-40 50 40" stroke="#8a6a4a" stroke-width="6" fill="none"/><text x="200" y="180" text-anchor="middle" font-family="Fredoka,sans-serif" font-size="18" fill="#36194a">${esc(p.name)} is gone</text>`}</svg>`;
@@ -362,7 +365,7 @@ function renderScreen() {
     if (false) html = `<svg viewBox="0 -70 400 330" preserveAspectRatio="xMidYMax slice">${backdrop(S.region)}<g transform="translate(300 204)"><ellipse cx="22" cy="24" rx="26" ry="5" fill="#000" opacity=".15"/><path d="M0 8h44l-6 16H6Z" fill="#e5484d"/><ellipse cx="22" cy="8" rx="22" ry="5" fill="#c23a3f"/><ellipse cx="22" cy="7" rx="16" ry="3" fill="${p.hunger > 40 ? '#c98a4a' : '#7a3030'}"/></g><g transform="translate(80 -8) scale(1.2)"><g class="bob">${petSvg(p.sp, p.stage, p.branch, st)}</g></g></svg><span class="zoomhint">Tap to look closer</span><div class="hud"><span class="tag">${esc(p.name)} · ${esc(speciesName(p))}</span><span class="tag">Lv ${p.lvl}</span></div>`;
   }
   el.classList.toggle('home', !!(p && !b && p.status === 'alive')); el.classList.toggle('fight', !!b);
-  if (key !== sceneKey) { sceneKey = key; el.innerHTML = html + '<div class="bubble" id="bubble"></div>'; upgrade3D(el); if (Date.now() < bubbleT) { $('bubble').classList.add('on'); $('bubble').textContent = bubbleTxt; } showLvlUp(); }
+  if (key !== sceneKey) { sceneKey = key; const keep = grab3D(el); el.innerHTML = html + '<div class="bubble" id="bubble"></div>'; reuse3D(keep, el); upgrade3D(el); if (Date.now() < bubbleT) { $('bubble').classList.add('on'); $('bubble').textContent = bubbleTxt; } showLvlUp(); }
 }
 
 const ICONS = [
@@ -474,7 +477,36 @@ function revealFx(b, p) {
   const bigHit = fx.some(e => e.k === 'hit' && e.big);
   const special = m => m === 'sig' || m === 'elder' || m === 'finish';
   const layer = `<div class="vsban"><span>${MOVE_ICON[mine] || '…'} ${esc(moveLabel(b.me, mine))}</span><em>vs</em><span>${esc(moveLabel(o, theirs))} ${MOVE_ICON[theirs] || '…'}</span></div>${special(mine) ? burst(p.sp, 'op', tOp - 0.1) : ''}${special(theirs) ? burst(o.sp, 'me', tMe - 0.1) : ''}${pops}${bigHit ? '<i class="quake"></i>' : ''}`;
-  return { me: ATTACKS.includes(mine) ? ' lunge' : mine === 'guard' ? ' brace' : mine === 'dodge' ? ' hop' : '', op: ATTACKS.includes(theirs) ? ' lunge2' : theirs === 'guard' ? ' brace' : theirs === 'dodge' ? ' hop2' : '', layer };
+  const fx3 = juice3D(b, p, fx, mine, theirs, tOp, tMe);
+  return { ...fx3, me: ATTACKS.includes(mine) ? ' lunge' : mine === 'guard' ? ' brace' : mine === 'dodge' ? ' hop' : '', op: ATTACKS.includes(theirs) ? ' lunge2' : theirs === 'guard' ? ' brace' : theirs === 'dodge' ? ' hop2' : '', layer };
+}
+/** 3D game juice for one turn's replay: per-Kino effect lists (ms after the replay starts) for kino3d.
+ *  Hits burst in the attacker's element, heavy hits/counters/finishers get hit-stop + shake on both Kinos,
+ *  clean blocks flash white, finishers swoop the camera in (harder in the weekend tournament), a knockout plays in slow motion. */
+function juice3D(b, p, fx, mine, theirs, tOp, tMe) {
+  const o = b.opp, me = [], op = [], both = e => { me.push(e); op.push({ ...e }); };
+  const lost = b.over === 'win' ? 'op' : b.over === 'lose' || b.over === 'dead' ? 'me' : '';
+  const hits = { me: fx.filter(e => e.on === 'me' && e.k === 'hit').length, op: fx.filter(e => e.on === 'op' && e.k === 'hit').length };
+  const seen = { me: 0, op: 0 }, idx = { me: 0, op: 0 };
+  for (const e of fx) {
+    if (e.k === 'note' && /HEAT/.test(e.t || '')) { both({ t: 200, k: 'flash', c: '#ff3a1a', s: 2.4 }); continue; }
+    if (e.k === 'read') { if (e.n >= 3) (e.on === 'me' ? me : op).push({ t: 1900, k: 'flash', c: '#ffc23a', s: 2.6 }); continue; }
+    if (e.on !== 'me' && e.on !== 'op' || e.k === 'note' || e.k === 'heal') continue;
+    const t = Math.round(((e.on === 'op' ? tOp : tMe) + idx[e.on]++ * 0.22) * 1000), list = e.on === 'me' ? me : op;
+    const atk = e.on === 'me' ? o.sp : p.sp, finMove = e.on === 'op' ? mine === 'finish' : theirs === 'finish';
+    if (e.k === 'hit') {
+      seen[e.on]++;
+      const ko = lost === e.on && seen[e.on] === hits[e.on], fin = finMove && seen[e.on] === 1, heavy = e.big || e.crit || e.counter || fin || ko;
+      list.push({ t, k: 'hit', kind: atk, big: !!e.big, crit: !!e.crit, counter: !!e.counter, fin, ko });
+      if (heavy) { const other = e.on === 'me' ? op : me; other.push({ t, k: 'stop', ms: fin || ko ? 110 : 80 }, { t, k: 'shake', a: fin || ko ? .055 : .035 }); }
+      if (ko) both({ t: t + 90, k: 'slow', ms: 900 });
+    } else if (e.k === 'block') { list.push({ t, k: 'flash', c: '#ffffff', s: 3 }, { t, k: 'burst', kind: 'air', p: .5 }); both({ t, k: 'stop', ms: 60 }); both({ t, k: 'shake', a: .02 }); }
+    else if (e.k === 'dodge') list.push({ t, k: 'flash', c: '#9fe6ff', s: 1.6 });
+  }
+  const swoop = b.kind === 'tourney' ? .2 : .1;
+  if (mine === 'finish') both({ t: Math.round((tOp - 0.45) * 1000), k: 'zoom', z: swoop, d: 650 });
+  if (theirs === 'finish') both({ t: Math.round((tMe - 0.45) * 1000), k: 'zoom', z: swoop, d: 650 });
+  return { fxMe: me, fxOp: op };
 }
 const MOVE_NAMES = { quick: 'Quick strike', heavy: 'Heavy blow', feint: 'Feint', guard: 'Guard', dodge: 'Dodge', sulk: 'Sulk', stunned: 'Stunned' };
 const FINISH_NAMES = { ember: 'Blazing Finish', moss: 'Thornquake Finish', pud: 'Tidal Finish', air: 'Tempest Finish' };
@@ -631,7 +663,7 @@ document.addEventListener('click', async e => {
     return renderBelow();
   }
   if (d.region) { resetUi(); return act('forage', { region: d.region }); }
-  if (d.food) { resetUi(); return act('feed', { food: d.food }); }
+  if (d.food) { resetUi(); squashHome(); return act('feed', { food: d.food }); }
   if (d.move) return lockMove(d.move);
   if (d.fight) { resetUi(); sceneKey = ''; return fightPost(d.fight); }
   if (d.tour) {
@@ -658,8 +690,12 @@ document.addEventListener('click', async e => {
   if (a === 'breedopen') { resetUi(); await act('breedopen'); if (S.offers) { BREED = true; renderBelow(); } return; }
   if (a === 'stud') return act('stud', { on: d.on === '1' });
   if (['again', 'home', 'forfeit', 'honor', 'tlvl'].includes(a)) { resetUi(); sceneKey = ''; }
+  if (['water', 'play', 'clean'].includes(a)) squashHome();
   return act(a);
 });
+/** Springy bounce on the Home Kino (3D only) when it is cared for or tapped. */
+function squashHome(amt = 1) { (document.querySelector('#screen .k3d-host') as any)?.__k3d?.squash(amt); }
+document.addEventListener('pointerdown', e => { const h = (e.target as HTMLElement).closest?.('.closeup .cu-pet'); if (h) (h.querySelector('.k3d-host') as any)?.__k3d?.squash(.8); });
 $('screen').addEventListener('click', () => { if ($('screen').classList.contains('home')) { audio.voice(S?.pet, S?.pet?.mood < 30 ? 'sad' : 'happy'); openCloseup(); } });
 $('chatform').addEventListener('submit', async e => {
   e.preventDefault();
