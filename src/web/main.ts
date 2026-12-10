@@ -2,7 +2,7 @@
 // Kinorix web client. It shows state and sends intents; the server decides every outcome.
 import { createClient } from '@supabase/supabase-js';
 import { SP, EL, ROLE, REG, POW, ELD, FOODS, QDEF, CGOAL, CMIL, SHOP, GENES, UNL, GLABEL, BEATS, BREED_LVL, SPAR_CAP, MAX_LVL, STUD_FEE, STUD_REWARD, FREE_CHAT_PER_DAY, need, powKey } from '../game/data';
-import { Game, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
+import { Game, inDen, RATION_MS, RATION_TO, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
 import { petSvg, eggSvg, backdrop, stagePhoto, stateFilter, fightPhoto, kinoMedia, kinoStill } from './art';
 import { closeupRibbons, rackSvg, fightRibbons, badgeShelf, newHonors } from './honors';
 import { audio } from './audio';
@@ -93,7 +93,7 @@ let lastNeed = 0;
 /** Between taps, a Kino that needs something says so, so the meters feel like a creature asking, not numbers. */
 function askForNeeds() {
   const p = S && S.pet; if (!p || p.status !== 'alive' || B() || TAB !== 'home' || Date.now() < bubbleT + 6000 || Date.now() - lastNeed < 40000) return;
-  if (p.koUntil > now()) return;
+  if (p.koUntil > now() || inDen(S, now())) return;
   const hit = NEEDS.find(([k, lim]) => p[k] < lim); if (!hit) return;
   lastNeed = Date.now(); say(hit[2][(Math.random() * hit[2].length) | 0], 5000); audio.action('need', S);
 }
@@ -356,9 +356,9 @@ function renderScreen() {
     html = `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice">${backdrop()}<path d="M120 232C150 226 170 236 200 230S260 224 290 232" stroke="#6b4a2b" stroke-width="4" stroke-dasharray="4 10" fill="none"/><rect x="150" y="150" width="100" height="56" rx="8" fill="#fff6e6" stroke="#36194a" stroke-width="3"/><text x="200" y="176" text-anchor="middle" font-family="Fredoka,sans-serif" font-size="16" fill="#36194a">${esc(p.name)} ran away</text><text x="200" y="196" text-anchor="middle" font-family="Nunito,sans-serif" font-size="12" fill="#36194a">Search before the trail goes cold</text></svg>`;
   } else {
     const st = gst(p), h = new Date().getHours();
-    key = [p.id, p.lvl, p.sp, p.stage, p.branch, p.mood > 65 ? 2 : p.mood < 30 ? 0 : 1, p.mood > 45, p.energy < 8, p.clean < 30, p.health < 40, p.wounds, h < 6 || h >= 20].join();
-    const night = h < 6 || h >= 20, asleep = !st.dead && st.energy <= 0, f = stateFilter(st);
-    html = `<div class="stage">${kinoMedia(p, { cls: 'stage-kino', alt: esc(p.name), style: f ? `filter:${f}` : '' })}<img class="stage-bowl" src="/art/props/bowl-${p.hunger > 40 ? 'full' : 'empty'}.webp" alt="">${night ? '<i class="stage-night"></i>' : ''}${asleep ? '<b class="stage-z">z<span>Z</span></b>' : ''}${p.wounds ? '<b class="stage-tag">🩹 Wounded</b>' : st.clean < 30 ? '<b class="stage-tag">Needs a bath</b>' : ''}</div><span class="zoomhint">Tap to look closer</span><div class="hud"><span class="tag">${esc(p.name)} · ${esc(speciesName(p))}</span><span class="tag">Lv ${p.lvl}</span></div>`;
+    key = [p.id, inDen(S, now()), p.lvl, p.sp, p.stage, p.branch, p.mood > 65 ? 2 : p.mood < 30 ? 0 : 1, p.mood > 45, p.energy < 8, p.clean < 30, p.health < 40, p.wounds, h < 6 || h >= 20].join();
+    const night = h < 6 || h >= 20, den = inDen(S, now()), asleep = den || (!st.dead && st.energy <= 0), f = stateFilter(st);
+    html = `<div class="stage">${kinoMedia(p, { cls: 'stage-kino', alt: esc(p.name), style: f ? `filter:${f}` : '' })}<img class="stage-bowl" src="/art/props/bowl-${p.hunger > 40 ? 'full' : 'empty'}.webp" alt="">${night ? '<i class="stage-night"></i>' : ''}${asleep ? '<b class="stage-z">z<span>Z</span></b>' : ''}${den ? '<b class="stage-tag">😴 In the den</b>' : p.wounds ? '<b class="stage-tag">🩹 Wounded</b>' : st.clean < 30 ? '<b class="stage-tag">Needs a bath</b>' : ''}</div><span class="zoomhint">Tap to look closer</span><div class="hud"><span class="tag">${esc(p.name)} · ${esc(speciesName(p))}</span><span class="tag">Lv ${p.lvl}</span></div>`;
     if (false) html = `<svg viewBox="0 -70 400 330" preserveAspectRatio="xMidYMax slice">${backdrop(S.region)}<g transform="translate(300 204)"><ellipse cx="22" cy="24" rx="26" ry="5" fill="#000" opacity=".15"/><path d="M0 8h44l-6 16H6Z" fill="#e5484d"/><ellipse cx="22" cy="8" rx="22" ry="5" fill="#c23a3f"/><ellipse cx="22" cy="7" rx="16" ry="3" fill="${p.hunger > 40 ? '#c98a4a' : '#7a3030'}"/></g><g transform="translate(80 -8) scale(1.2)"><g class="bob">${petSvg(p.sp, p.stage, p.branch, st)}</g></g></svg><span class="zoomhint">Tap to look closer</span><div class="hud"><span class="tag">${esc(p.name)} · ${esc(speciesName(p))}</span><span class="tag">Lv ${p.lvl}</span></div>`;
   }
   el.classList.toggle('home', !!(p && !b && p.status === 'alive'));
@@ -393,7 +393,7 @@ function renderBelow() {
   if (p.status === 'gone') { el.innerHTML = `<div class="actions"><button class="btn" data-act="search">Search for ${esc(p.name)} (${3 - p.searches} tries left)</button></div>`; return; }
   if (p.status !== 'alive') { const nx = S.roster.find(x => x.status !== 'dead'); el.innerHTML = `<div class="actions"><button class="btn" data-act="again">${nx ? 'Go to ' + esc(nx.name) : 'Hatch a new egg'}</button></div>`; return; }
   const m = [['Hunger', 'hunger', '#ffc83d'], ['Thirst', 'thirst', '#7fd0ff'], ['Mood', 'mood', '#ff8fb1'], ['Energy', 'energy', '#b9a4ff'], ['Health', 'health', '#6dbb5a'], ['Clean', 'clean', '#d9c6ea']];
-  if (fresh) el.innerHTML = `<div class="xprow"><span id="xpl"></span><div class="bar"><b id="xpb"></b></div><span id="xpv"></span></div><div class="meters" id="meters">${m.map(([n, k, c]) => `<span>${n}</span><div class="bar"><b id="m-${k}" style="background:${c}"></b></div><span id="v-${k}"></span>`).join('')}</div><div class="icons" id="acts">${ICONS.map(([attr, id, label, svg, cls]) => `<button class="ibtn${cls ? ' ' + cls : ''}" ${attr} ${id ? `id="${id}"` : ''} aria-label="${label}"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>${id === 'waterb' ? '<i id="watern"></i>' : ''}</span><small>${label}</small></button>`).join('')}</div><div class="actions" id="acts2"><button class="btn alt" id="wakeb" data-act="wake" hidden></button><button class="btn alt" id="breedb" data-act="breedopen"></button><button class="btn alt" id="studb" data-act="stud" hidden></button><button class="btn" id="honorb" data-act="honor" hidden>Honor as a legend</button></div><p class="stat" id="stat"></p>`;
+  if (fresh) el.innerHTML = `<div class="xprow"><span id="xpl"></span><div class="bar"><b id="xpb"></b></div><span id="xpv"></span></div><div class="meters" id="meters">${m.map(([n, k, c]) => `<span>${n}</span><div class="bar"><b id="m-${k}" style="background:${c}"></b></div><span id="v-${k}"></span>`).join('')}</div><div class="icons" id="acts">${ICONS.map(([attr, id, label, svg, cls]) => `<button class="ibtn${cls ? ' ' + cls : ''}" ${attr} ${id ? `id="${id}"` : ''} aria-label="${label}"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>${id === 'waterb' ? '<i id="watern"></i>' : ''}</span><small>${label}</small></button>`).join('')}</div><div class="actions" id="acts2"><button class="btn alt" id="wakeb" data-act="wake" hidden></button><button class="btn alt" id="rationb" data-act="ration" hidden>Free emergency ration</button><button class="btn alt" id="denb"></button><button class="btn alt" id="breedb" data-act="breedopen"></button><button class="btn alt" id="studb" data-act="stud" hidden></button><button class="btn" id="honorb" data-act="honor" hidden>Honor as a legend</button></div><p class="stat" id="stat"></p>`;
   for (const [, k, c] of m) { const v = Math.round(p[k]); $('m-' + k).style.width = v + '%'; $('m-' + k).style.background = v < 20 ? '#e5484d' : c; $('v-' + k).textContent = v; }
   $('watern').textContent = S.inv.Water || 0;
   const top = p.lvl >= MAX_LVL, capped = !top && p.lvl >= SPAR_CAP;
@@ -403,6 +403,11 @@ function renderBelow() {
   for (const id of ['sparb', 'forageb', 'rankedb', 'trainb']) $(id).disabled = ko || p.rest > 0;
   $('wakeb').hidden = !ko; if (ko) $('wakeb').textContent = `Wake now (${wakeCost(p, now())} coins)`;
   $('honorb').hidden = p.lvl < 50;
+  const den = inDen(S, now()), denWait = !den && S.denNext > now();
+  $('denb').dataset.act = den ? 'denoff' : 'den'; $('denb').disabled = denWait;
+  $('denb').textContent = den ? `Wake from the den (asleep until ${new Date(S.den.until).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })})` : denWait ? `Den opens again in ${Math.ceil((S.denNext - now()) / 3600e3)}h` : 'Going away? Den: pause needs for 48h';
+  $('rationb').hidden = den || (p.hunger >= RATION_TO && p.thirst >= RATION_TO) || (S.rationAt && now() < S.rationAt + RATION_MS);
+  for (const id of ['sparb', 'forageb', 'rankedb', 'trainb']) if (den) $(id).disabled = true;
   $('breedb').textContent = p.lvl >= BREED_LVL ? (p.rest > 0 ? `Resting ${Math.ceil(p.rest / 60)}h` : 'Breed') : 'Breed: unlocks at Lv 20'; $('breedb').disabled = p.lvl < BREED_LVL || p.rest > 0; $('breedb').hidden = p.lvl < BREED_LVL;
   $('studb').hidden = p.lvl < BREED_LVL; $('studb').textContent = p.stud ? 'Open to other keepers: on' : 'Open to other keepers: off'; $('studb').dataset.on = p.stud ? '0' : '1';
   $('stat').textContent = ['Next: ' + nextMilestone(p).replace(': ', ', '), `Gen ${p.gen || 1} of the ${p.line || p.name} line`, p.wounds ? `${p.wounds} wound${p.wounds > 1 ? 's' : ''}` : '', p.rest > 0 ? `resting ${Math.ceil(p.rest / 60)}h` : '', ko ? `knocked out, wakes in ${Math.floor(Math.ceil(koLeft / 6e4) / 60)}h ${Math.ceil(koLeft / 6e4) % 60}m` : '', p.ancestor ? `spirit of ${p.ancestor}` : ''].filter(Boolean).join(' · ');
@@ -414,7 +419,7 @@ function fightPanel(b, p) {
   const hist = o.hist?.length ? `Rival's last moves: ${o.hist.map(m => esc(moveLabel(o, m))).join(', ')}` : 'No moves yet.';
   const head = `${b.kind === 'tourney' ? '<p style="margin:10px 0 0"><span class="deathtag">Death match · weekend tournament</span></p>' : ''}<div class="fhead"><span>Turn ${Math.min(b.turn, b.maxTurns || 12)} of ${b.maxTurns || 12}</span><span class="focus" title="Win a turn (beat the rival's move or hit harder) to charge it. At 3 your finisher unlocks.">Finisher ${[0, 1, 2].map(i => `<i class="${i < (b.me.focus || 0) ? 'on' : ''}"></i>`).join('')}</span><span>Your energy ${pips(b.me.en, 'var(--sun)')}</span><span>Rival energy ${pips(o.en, '#e5484d')}</span></div>${b.turn <= 1 ? fightRibbons(b.me, o) : ''}`;
   const rv = R && (ph === 'reveal' || ph === 'over') ? `<div class="reveal">${R.log.slice(0, 4).map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
-  if (ph === 'over') return `${rv}<div class="confirm"><h3>${b.over === 'win' ? `${esc(p.name)} wins!` : b.over === 'dead' ? `${esc(b.me.name)} has fallen` : `${esc(b.me.name)} is knocked out`}</h3><p>${esc(b.result || '')}</p><div class="actions"><button class="btn" data-act="home">Back to the meadow</button></div></div>`;
+  if (ph === 'over') return `${rv}<div class="confirm"><h3>${b.over === 'win' ? `${esc(p.name)} wins!` : b.over === 'dead' ? `${esc(b.me.name)} has fallen` : b.soft ? `${esc(b.me.name)} is worn out` : `${esc(b.me.name)} is knocked out`}</h3><p>${esc(b.result || '')}</p><div class="actions"><button class="btn" data-act="home">Back to the meadow</button></div></div>`;
   if (ph === 'reveal') return head + rv;
   if (ph === 'wait') return `${head}<div class="confirm"><h3>Locked in${FT.locked && FT.locked.m !== '?' ? ': ' + esc(moveLabel(b.me, FT.locked.m)) : ''}</h3><p id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</p></div>`;
   const started = Date.now() >= FT.start;

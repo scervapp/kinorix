@@ -15,6 +15,17 @@ import { topRibbons, fakeRibbons } from './honors.js';
 export type State = any;
 /** Spars and wild fights: at most this many turns, damage times CASUAL_DM, rival answers in about a second. */
 const CASUAL_TURNS = 8, CASUAL_DM = 1.2;
+/** Neglect pace: health lost per game minute per empty need. A fully cared-for Kino left alone survives about 2 days. */
+export const NEGLECT_HP = 0.012;
+/** Minutes a Kino sits at zero mood (with low trust) before it runs away: 36 hours. */
+export const RUNAWAY_MIN = 36 * 60;
+/** The den: freezes every Kino's needs for up to 48 hours, then is unavailable for 3 days. */
+export const DEN_MS = 48 * 3600e3, DEN_COOLDOWN_MS = 3 * 864e5;
+/** Free emergency ration: tops hunger and thirst up to RATION_TO, no mood, bond or XP, once every 8 hours. */
+export const RATION_MS = 8 * 3600e3, RATION_TO = 40;
+/** Below this level a lost spar only tires a Kino out (no wound, no knockout), and rivals never have the element edge. */
+export const GENTLE_SPAR_LVL = 5;
+export const inDen = (S: State, now: number) => !!S.den && now < S.den.until;
 const casualThink = () => Math.round(700 + Math.random() * 900);
 export type Pet = any;
 
@@ -183,7 +194,7 @@ export class Game {
     p.mood = clamp(p.mood - (0.17 + (p.hunger < 20 ? 0.3 : 0) + (p.thirst < 20 ? 0.3 : 0) + (p.clean < 20 ? 0.15 : 0)) * gm);
     p.energy = clamp(p.energy + 0.55 * gm);
     const bad = +(p.hunger <= 0) + +(p.thirst <= 0) + +(p.clean <= 5);
-    if (bad) p.health = clamp(p.health - 0.14 * gm * bad); else p.health = clamp(p.health + 0.05 * gm);
+    if (bad) p.health = clamp(p.health - NEGLECT_HP * gm * bad); else p.health = clamp(p.health + 0.05 * gm);
     if (p.hunger < 20 || p.thirst < 20 || p.mood < 20) p.care.wild += gm / 60;
     if (p.rest > 0) p.rest = Math.max(0, p.rest - gm);
     if (p.wounds > 0 && p.hunger > 30 && p.thirst > 30) { p.woundT = (p.woundT || 0) + gm; if (p.woundT >= 720) { p.wounds--; p.woundT = 0; this.log(`One of ${p.name}'s wounds has healed.`); } }
@@ -195,17 +206,20 @@ export class Game {
     w('sad', p.mood < 15, `${p.name} feels neglected and lonely.`);
     w('sick', p.health < 40, `${p.name} is getting sick.`);
     if (p.health <= 0) { this.die(p, 'neglect'); return; }
-    if (p.zeroMood > 480 && p.trust < 60) { this.mem(p, 'Felt abandoned and ran away.'); p.status = 'gone'; p.goneAt = this.now; p.searches = 0; this.log(`${p.name} ran away.`); this.ev('ran_away', p); }
+    if (p.zeroMood > RUNAWAY_MIN && p.trust < 60) { this.mem(p, 'Felt abandoned and ran away.'); p.status = 'gone'; p.goneAt = this.now; p.searches = 0; this.log(`${p.name} ran away.`); this.ev('ran_away', p); }
   }
   /** Move the world forward to now on the server clock. Offline time counts, up to 14 days. */
   advance() {
     const S = this.S, now = this.now;
     if (!S.last) S.last = now;
-    let gm = Math.max(0, Math.min(((now - S.last) / 60000) * (S.fast && this.ctx.testTools ? 60 : 1), 14 * 1440));
+    const scale = S.fast && this.ctx.testTools ? 60 : 1, from = S.last;
+    let gm = Math.max(0, Math.min(((now - S.last) / 60000) * scale, 14 * 1440));
     S.last = now; S.gt = (S.gt || 0) + gm;
     for (const e of S.eggs) e.hatchIn = Math.max(0, e.hatchIn - gm);
     const ps = allPets(S);
-    while (gm > 0) { const st = Math.min(gm, 10); for (const p of ps) this.tick(p, st); gm -= st; }
+    let t = from; // real time at the start of each step, so time spent in the den is skipped
+    while (gm > 0) { const st = Math.min(gm, 10); if (!inDen(S, t)) for (const p of ps) this.tick(p, st); t += (st / scale) * 60000; gm -= st; }
+    if (S.den && now >= S.den.until && !S.den.ended) { S.den.ended = 1; this.log('Your Kinos came out of the den. Their needs are ticking again.'); }
     S.roster = S.roster.filter((x: Pet) => x.status !== 'dead');
     this.quests();
   }
@@ -370,6 +384,7 @@ export class Game {
   cantFight(p: Pet): string {
     if (!p || p.status !== 'alive') return 'Choose a living Kino first.';
     if (p.koUntil > this.now) return `${p.name} is knocked out and sleeping it off.`;
+    if (inDen(this.S, this.now)) return `${p.name} is asleep in the den.`;
     if (p.rest > 0) return `${p.name} is resting after breeding.`;
     if (p.energy < 20) return `${p.name} is too tired to fight.`;
     return '';
@@ -388,7 +403,8 @@ export class Game {
       const ol = Math.max(1, p.lvl + Math.round(rnd(-1, 1)) + (R ? R.ol : 0));
       if (rival) opp = { ...rival, lvl: Math.max(rival.lvl, ol), power: Math.round(Math.max(rival.lvl, ol) * 0.8), trust: 50, bold: 50 };
       else {
-        const sp = R && Math.random() < 0.6 ? R.home : pick(SPECIES);
+        const fair = SPECIES.filter(x => !adv(x, p.sp)); // young Kinos only spar rivals without the element edge
+        const sp = R && Math.random() < 0.6 ? R.home : pick(kind === 'spar' && p.lvl < GENTLE_SPAR_LVL ? fair : SPECIES);
         opp = { name: pick(RIVALS), sp, lvl: ol, power: Math.round(ol * 0.8), trust: 50, bold: (Math.random() * 100) | 0, genes: genome(sp), stage: ol >= 30 ? 2 : ol >= 5 ? 1 : 0, branch: ol >= 5 ? pick(['gentle', 'fierce', 'wild']) : null };
       }
     }
@@ -493,6 +509,11 @@ export class Game {
       this.log(`The guardian charm shattered. ${p.name} survived against ${vs}, badly hurt, and is out of the tournament.`);
       txt = `The guardian charm shatters. ${p.name} survives with three wounds, but is out of the tournament.`;
       this.ev('charm_used', p, { vs });
+    } else if (B.kind === 'spar' && (B.me.lvl ?? p.lvl) < GENTLE_SPAR_LVL) {
+      p.losses++; B.soft = true; p.mood = clamp(p.mood - 4); p.energy = Math.max(0, p.energy - 10); this.addXp(p, 6, cap); S.coins += 2;
+      this.log(`${p.name} lost a spar to ${vs} and is worn out, but unhurt.`);
+      txt = `${p.name} is worn out but unhurt. Until level ${GENTLE_SPAR_LVL}, losing a spar never knocks a Kino out.`;
+      this.ev('spar_loss_soft', p, { by: vs });
     } else {
       p.losses++; p.mood = clamp(p.mood - 8); this.addXp(p, 6, cap); S.coins += 2;
       p.wounds = Math.min(3, (p.wounds || 0) + 1); p.woundT = 0; p.koUntil = this.now + KO_MS;
@@ -620,6 +641,18 @@ export class Game {
         const e = S.eggs[+a.i]; if (!e || e.hatchIn <= 0 || S.coins < 40) return;
         S.coins -= 40; e.hatchIn = Math.round(e.hatchIn / 2); this.log('You warmed an egg. It will hatch sooner.'); return;
       }
+      case 'den': {
+        if (inDen(S, this.now)) return;
+        if (S.battle && !S.battle.over) return void this.say('Finish the fight first.');
+        if (S.denNext && this.now < S.denNext) return void this.say(`The den opens again in ${Math.ceil((S.denNext - this.now) / 3600e3)} hours.`);
+        S.den = { until: this.now + DEN_MS, at: this.now }; S.denNext = S.den.until + DEN_COOLDOWN_MS;
+        this.log('Your Kinos curled up in the den. Their needs are paused for up to 48 hours.'); this.say('*yawns and curls up* See you soon.', 5000); this.ev('den', null, { on: true }); return;
+      }
+      case 'denoff': {
+        if (!inDen(S, this.now)) return;
+        S.den.until = this.now; S.den.ended = 1; S.denNext = this.now + DEN_COOLDOWN_MS;
+        this.log('Your Kinos came out of the den.'); this.say('*stretches* You\'re back!', 4000); this.ev('den', null, { on: false }); return;
+      }
       case 'hatchEgg': return void this.hatchEgg(+a.i, a.name);
       case 'claimQ': return void this.claimQ(+a.i);
       case 'claimC': return void this.claimC(+a.i);
@@ -639,6 +672,13 @@ export class Game {
       return;
     }
     if (!alive) return;
+    if (inDen(S, this.now)) return void this.say(`${p.name} is asleep in the den. Bring your Kinos out first.`);
+    if (k === 'ration') {
+      if (S.rationAt && this.now < S.rationAt + RATION_MS) return void this.say(`The next free ration is ready in ${Math.ceil((S.rationAt + RATION_MS - this.now) / 3600e3)} hours.`);
+      if (p.hunger >= RATION_TO && p.thirst >= RATION_TO) return void this.say(`${p.name} isn't hungry or thirsty enough for a ration.`);
+      S.rationAt = this.now; p.hunger = Math.max(p.hunger, RATION_TO); p.thirst = Math.max(p.thirst, RATION_TO);
+      this.say('*chews the plain ration* …it\'s food, I guess.', 4500); this.log(`${p.name} ate a free emergency ration.`); return;
+    }
     if (['feed', 'water', 'play', 'clean'].includes(k)) this.careMark = true;
     switch (k) {
       case 'feed': return void this.eat(String(a.food));
