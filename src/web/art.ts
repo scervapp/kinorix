@@ -4,6 +4,7 @@
 // and they replace the vector body layer while the gene and state layers keep drawing on top.
 import { SP } from '../game/data';
 import { expr, eggPct } from '../game/engine';
+import MODELS3D_LIST from './public/art/kino3d/index.json';
 
 /** Realistic Kino art from Google Flow: one transparent WebP per kind and age (0 hatchling, 1 young, 2 elder),
  *  each a square with the feet at the bottom edge. Missing entries fall back to the drawn Kino. */
@@ -35,6 +36,23 @@ export function formKey(k) {
 }
 /** Still image for a Kino: the new form still when there is one, else the interim stage photo. */
 export function kinoStill(k) { const f = formKey(k); return FORMS.has(f) ? `/art/kino2/${f}.webp` : stagePhoto(k.sp, k.stage); }
+/** Animated 3D models (Meshy), /art/kino3d/<form>.glb. Value is the rig type, which picks the shared clip library.
+ *  Forms not listed keep their still. Filled from art/kino3d/index.json at build time (see MODELS3D_LIST). */
+export const MODELS3D: Record<string, 'quad' | 'biped'> = MODELS3D_LIST as any;
+const can3D = (() => { try { if (localStorage.getItem('kinorix-3d') === 'off') return false; const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } })();
+/** Swap every 3D placeholder under `root` for a live model once it has loaded. The still stays if anything fails. */
+export function upgrade3D(root: ParentNode = document) {
+  const hosts = [...root.querySelectorAll('.k3d-host:not([data-m])')] as HTMLElement[];
+  if (!hosts.length) return;
+  import('./kino3d').then(({ mountKino }) => {
+    for (const h of hosts) {
+      h.dataset.m = '1';
+      mountKino(h, { form: h.dataset.form, rig: h.dataset.rig, clip: h.dataset.clip, turn: +h.dataset.turn, kind: h.dataset.kind })
+        .then(ctl => { if (ctl && h.previousElementSibling) (h.previousElementSibling as HTMLElement).style.visibility = 'hidden'; })
+        .catch(() => {});
+    }
+  }).catch(() => {});
+}
 export function hasClip(k, clip) { return FORMS.has(formKey(k)) && (CLIPS[formKey(k)] || []).includes(clip); }
 /** Markup for a Kino on screen: a muted looping video when the form has the clip, else the still.
  *  `fallback` is the interim art used when the form has no new still yet. */
@@ -42,7 +60,14 @@ export function kinoMedia(k, { cls = '', style = '', alt = '', clip = 'idle', fa
   const f = formKey(k), a = `${cls || FORMS.has(f) ? ` class="${[cls, FORMS.has(f) ? 'k2' : ''].filter(Boolean).join(' ')}"` : ''}${style ? ` style="${style}"` : ''}`;
   if (!FORMS.has(f)) return `<img${a} src="${fallback || stagePhoto(k.sp, k.stage)}" alt="${alt}">`;
   const still = `/art/kino2/${f}.webp`, c = CLIPS[f] || [], use = c.includes(clip) ? clip : c.includes('idle') ? 'idle' : '';
-  if (!use || matchMedia('(prefers-reduced-motion: reduce)').matches) return `<img${a} src="${still}" alt="${alt}">`;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (MODELS3D[f] && can3D && !calm) {
+    // the still shows at once; the model replaces it when loaded. Fights face right (the rival is mirrored by CSS).
+    const duel = /duel-/.test(cls), down = /\bdown\b/.test(cls);
+    const c3 = down ? 'ko' : duel ? (clip === 'attack' ? 'attack' : 'fight_idle') : clip;
+    return `<img${a} src="${still}" alt="${alt}"><div class="k3d-host${cls && !/stage-kino/.test(cls) ? ' ' + cls : ''}${/stage-kino/.test(cls) ? ' k3d-stage' : ''}" data-form="${f}" data-rig="${MODELS3D[f]}" data-kind="${k.sp}" data-clip="${c3}" data-turn="${duel ? .9 : -.5}"${style ? ` style="${style}"` : ''} aria-hidden="true"></div>`;
+  }
+  if (!use || calm) return `<img${a} src="${still}" alt="${alt}">`;
   return `<video${a} src="/art/clips/${f}-${use}.mp4" poster="${still}" autoplay muted playsinline${use === 'idle' ? ' loop' : ''} aria-label="${alt}"></video>`;
 }
 export function stateFilter(st) {

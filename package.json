@@ -22,10 +22,12 @@
     "@anthropic-ai/sdk": "^1.18.0",
     "@supabase/supabase-js": "^2.120.0",
     "stripe": "^23.3.0",
+    "three": "^0.170.0",
     "tsx": "^4.23.15"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "@types/three": "^0.170.0",
     "concurrently": "^10.1.0",
     "typescript": "^5.9.3",
     "vite": "^8.4.2"
