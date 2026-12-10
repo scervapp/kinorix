@@ -16,6 +16,8 @@ import { topRibbons, fakeRibbons } from './honors.js';
 export type State = any;
 /** Spars and wild fights: at most this many turns, damage times CASUAL_DM, rival answers in about a second. */
 const CASUAL_TURNS = 8, CASUAL_DM = 1.2;
+/** Friends: friendly spars that give XP each day, gifts a keeper can receive each day, coins per gift, most friends. */
+export const FRIEND_XP_SPARS = 5, GIFTS_PER_DAY = 5, GIFT_COINS = 5, MAX_FRIENDS = 50;
 /** Neglect pace: health lost per game minute per empty need. A fully cared-for Kino left alone survives about 2 days. */
 export const NEGLECT_HP = 0.012;
 /** Minutes a Kino sits at zero mood (with low trust) before it runs away: 36 hours. */
@@ -58,6 +60,7 @@ export interface Ctx {
   defenders?: any[]; // other players' Kinos near this Kino's level (public snapshots)
   testTools?: boolean;
   foundingUntil?: number; // end of the Founding Tester badge window (ms)
+  uid?: string; // this player's account id (friends and gifts name the sender)
 }
 
 export interface GameEvent { type: string; petId?: string | null; data?: any }
@@ -501,6 +504,7 @@ export class Game {
     const vs = B.keeper ? `${B.keeper.name}'s ${o.name}` : o.name;
     const cap = ranked ? MAX_LVL : SPAR_CAP;
     let txt = '';
+    if (B.kind === 'friend') return this.friendEnd(p, win, B, vs);
     if (win) {
       p.wins++; p.mood = clamp(p.mood + 10); p.trust = clamp(p.trust + (effTrust(p) < 40 ? 3 : 1)); this.prog('win'); if (ranked) this.prog('ranked');
       this.addXp(p, Math.round((14 + o.lvl * 2) * (B.blood ? 2 : ranked ? 1.5 : 1)), cap);
@@ -567,6 +571,46 @@ export class Game {
     p.care.fierce += 2; p.bold = clamp(p.bold + 1); this.gainP(3);
     this.ev('battle', p, { win, kind: B.kind, live: !!B.live, ai: !!B.keeper && !B.pvp && !B.live, vs: { name: o.name, sp: o.sp, lvl: o.lvl, keeper: B.keeper?.name }, turns: B.turn - 1, quit, hp: B.me?.hp, max: B.me?.max, wounds: B.me?.wounds, lvl: B.me?.lvl, rival: !!B.rival });
   }
+  /** A friendly spar between friends: nobody is hurt, it never counts toward records or leaderboards,
+   *  and only the first FRIEND_XP_SPARS each day give a little XP (so two accounts can't farm it). */
+  friendEnd(p: Pet, win: boolean, B: any, vs: string) {
+    const S = this.S, d = this.today();
+    if (S.fsparDay !== d) { S.fsparDay = d; S.fsparN = 0; }
+    S.fsparN = (S.fsparN || 0) + 1;
+    B.over = win ? 'win' : 'lose'; B.soft = true;
+    let txt = win ? `${p.name} wins the friendly spar!` : `${vs} wins this one. Nobody gets hurt in a friendly spar.`;
+    if (S.fsparN <= FRIEND_XP_SPARS) { const xp = win ? 10 + B.opp.lvl : 6; this.addXp(p, xp, SPAR_CAP); txt += ` +${xp} XP.`; }
+    else txt += ` (XP from friendly spars is used up for today. They're still for fun.)`;
+    p.mood = clamp(p.mood + (win ? 6 : 2)); p.trust = clamp(p.trust + 1); this.gainP(1);
+    this.mem(p, `${win ? 'Won' : 'Lost'} a friendly spar against ${vs}.`);
+    this.log(`Friendly spar with ${vs}: ${win ? 'you won' : 'you lost'}.`);
+    B.result = txt; this.say(txt, 8000);
+    this.ev('battle', p, { win, kind: 'friend', live: true, vs: { name: B.opp.name, sp: B.opp.sp, lvl: B.opp.lvl, keeper: B.keeper?.name }, turns: B.turn - 1 });
+  }
+  /* ---- friends (codes are looked up by the server; these only change this player's own list) ---- */
+  friendAdd(id: string, name: string, quiet = false): boolean {
+    const S = this.S; S.friends = S.friends || [];
+    const f = S.friends.find((x: any) => x.id === id);
+    if (f) { f.name = cleanName(name, f.name || 'Keeper'); return false; }
+    S.friends.unshift({ id, name: cleanName(name, 'Keeper'), at: this.now });
+    if (!quiet) this.log(`You and ${cleanName(name, 'Keeper')} are now friends.`);
+    this.prog('friend');
+    return true;
+  }
+  friendRemove(id: string) { const S = this.S; S.friends = (S.friends || []).filter((x: any) => x.id !== id); }
+  /** One free daily gift per friend. The sender spends nothing; the receiver gets a treat, capped per day. */
+  gift(id: string) {
+    const S = this.S, f = (S.friends || []).find((x: any) => x.id === id);
+    if (!f) return void this.say('You can only send gifts to friends.');
+    const d = this.today();
+    if (!S.gifts || S.gifts.day !== d) S.gifts = { day: d, sent: [], got: S.gifts?.day === d ? S.gifts.got : 0 };
+    if (S.gifts.sent.includes(id)) return void this.say(`You already sent ${f.name} a gift today.`);
+    S.gifts.sent.push(id);
+    this.inbox.push({ userId: id, kind: 'fgift', data: { from: S.name || 'A friend', fromId: this.ctx.uid || null } });
+    this.gainP(1); this.prog('gift');
+    this.say(`Gift sent to ${f.name}!`, 4000);
+  }
+
   leaveBattle(forfeit: boolean) {
     const S = this.S, B = S.battle, p = B && allPets(S).find(x => x.id === B.petId);
     if (forfeit && B && !B.over && !B.live && p) { this.catchUp(); if (!B.over) this.fightEnd(p, false, B, true); return; }
@@ -575,7 +619,7 @@ export class Game {
   /* ---- live fights: the server's fight room calls these on each player's state ---- */
   liveStart(roomId: string, oppView: any, kind = 'ranked') {
     const S = this.S, p = S.pet; if (!p) return;
-    p.energy = Math.max(0, p.energy - 20); S.battle = { live: roomId, kind, blood: kind === 'tourney', petId: p.id, startedAt: this.now, keeper: { name: oppView.keeper }, opp: oppView.pet };
+    p.energy = Math.max(0, p.energy - (kind === 'friend' ? 10 : 20)); S.battle = { live: roomId, kind, blood: kind === 'tourney', petId: p.id, startedAt: this.now, keeper: { name: oppView.keeper }, opp: oppView.pet };
   }
   liveEnd(roomId: string, r: { win: boolean; me: any; opp: any; keeper: any; turns: number; quit?: boolean; protected?: boolean; underdog?: boolean; oppDied?: boolean; oppSaved?: boolean }) {
     const S = this.S, B = S.battle; if (!B || B.live !== roomId) return;
@@ -606,6 +650,20 @@ export class Game {
       } else if (it.kind === 'refund') {
         const c = Math.min(S.coins, d.coins || 0); S.coins -= c;
         this.log(`A coin pack was refunded, so ${c} coins were taken back.`);
+      } else if (it.kind === 'friend_add') {
+        if (d.id && this.friendAdd(d.id, d.name)) this.say(`${cleanName(d.name, 'A keeper')} added you as a friend.`, 5000);
+      } else if (it.kind === 'friend_remove') {
+        if (d.id) this.friendRemove(d.id);
+      } else if (it.kind === 'fgift') {
+        if (!(S.friends || []).some((x: any) => x.id === d.fromId)) continue; // unfriended since: no gift
+        const day = this.today();
+        if (!S.gifts || S.gifts.day !== day) S.gifts = { day, sent: [], got: 0 };
+        if (S.gifts.got >= GIFTS_PER_DAY) { this.log(`${d.from} sent a gift, but you've had ${GIFTS_PER_DAY} today. Thank them anyway!`); continue; }
+        S.gifts.got++;
+        const food = FOODS[(Math.random() * FOODS.length) | 0];
+        S.inv[food] = (S.inv[food] || 0) + 2; S.inv.Water = (S.inv.Water || 0) + 1; S.coins += GIFT_COINS;
+        this.log(`${d.from} sent you a gift: 2 ${food}, 1 Water and ${GIFT_COINS} coins.`);
+        this.say(`Gift from ${d.from}!`, 5000);
       } else if (it.kind === 'gift') {
         S.coins += d.coins || 0; this.log(d.note || `You received ${d.coins} coins.`);
       }
@@ -761,6 +819,11 @@ export class Game {
       }
       case 'forage': return void this.forageAt(String(a.region));
       case 'breedopen': return void this.openBreeding();
+      case 'gift': return void this.gift(String(a.id || ''));
+      case 'unfriend': {
+        const id = String(a.id || ''); if (!(S.friends || []).some((x: any) => x.id === id)) return;
+        this.friendRemove(id); this.inbox.push({ userId: id, kind: 'friend_remove', data: { id: this.ctx.uid } }); return void this.say('Friend removed.');
+      }
       case 'stud': {
         if (p.lvl < BREED_LVL) return;
         p.stud = !!a.on; this.say(p.stud ? `${p.name} is now open to breed with other players. You earn ${STUD_REWARD} coins each time.` : `${p.name} is no longer open for breeding.`); return;

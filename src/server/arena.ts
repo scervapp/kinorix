@@ -10,7 +10,7 @@ type Run = (uid: string, fn: (g: Game) => any, need?: { defenders?: boolean }) =
 interface QEntry { uid: string; lvl: number; at: number; aiAt: number; seen: number; keeper: string }
 interface Side { uid: string; keeper: string; f: Fighter; pick: Move | null; miss: number; missTotal: number; quit?: boolean; record: { w: number; l: number } }
 export interface RoomEnd { winner: string; loser: string; loserDied: boolean; protected: boolean }
-export interface Room { id: string; kind: 'ranked' | 'tourney'; sides: [Side, Side]; turn: number; turnAt: number; last: any; over: boolean; endedAt?: number; onEnd?: (e: RoomEnd) => Promise<void> | void }
+export interface Room { id: string; kind: 'ranked' | 'tourney' | 'friend'; sides: [Side, Side]; turn: number; turnAt: number; last: any; over: boolean; endedAt?: number; onEnd?: (e: RoomEnd) => Promise<void> | void }
 
 const queue = new Map<string, QEntry>();
 export const rooms = new Map<string, Room>();
@@ -105,7 +105,7 @@ async function tryMatch(uid: string): Promise<boolean> {
   return true;
 }
 /** Start a live fight between two keepers. Returns false if either can't fight right now. */
-export async function startRoom(a: string, b: string, opts: { kind?: 'ranked' | 'tourney'; onEnd?: Room['onEnd'] } = {}): Promise<boolean> {
+export async function startRoom(a: string, b: string, opts: { kind?: 'ranked' | 'tourney' | 'friend'; onEnd?: Room['onEnd'] } = {}): Promise<boolean> {
   const kind = opts.kind || 'ranked';
   const id = uuid();
   const snap: any[] = [];
