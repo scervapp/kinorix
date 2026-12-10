@@ -298,7 +298,7 @@ export const audio = {
   action(k, S) {
     if (!ready()) return;
     const p = S && S.pet, v = m => p && setTimeout(() => voice(p.sp, p.stage, m), 380);
-    const map = { feed: () => { SFX.feed(); v(p && p.mood < 30 ? 'sad' : 'happy'); }, water: SFX.water, play: () => { SFX.play(); v('happy'); }, clean: () => { SFX.clean(); v('chat'); }, train: () => { SFX.train(); v('grr'); }, forage: SFX.forage, search: SFX.forage, buy: SFX.buy, claimQ: SFX.coin, claimC: SFX.coin, wake: () => { SFX.levelup(); v('chat'); }, hatch: () => { SFX.hatch(); setTimeout(() => p && voice(p.sp, 0, 'happy'), 1300); }, hatchEgg: () => { SFX.hatch(); setTimeout(() => p && voice(p.sp, 0, 'happy'), 1300); }, breed: () => { SFX.heal(); v('happy'); }, warm: SFX.heal, switch: () => v('chat'), comeback: SFX.levelup };
+    const map = { need: () => v('sad'), feed: () => { SFX.feed(); v(p && p.mood < 30 ? 'sad' : 'happy'); }, water: SFX.water, play: () => { SFX.play(); v('happy'); }, clean: () => { SFX.clean(); v('chat'); }, train: () => { SFX.train(); v('grr'); }, forage: SFX.forage, search: SFX.forage, buy: SFX.buy, claimQ: SFX.coin, claimC: SFX.coin, wake: () => { SFX.levelup(); v('chat'); }, hatch: () => { SFX.hatch(); setTimeout(() => p && voice(p.sp, 0, 'happy'), 1300); }, hatchEgg: () => { SFX.hatch(); setTimeout(() => p && voice(p.sp, 0, 'happy'), 1300); }, breed: () => { SFX.heal(); v('happy'); }, warm: SFX.heal, switch: () => v('chat'), comeback: SFX.levelup };
     (map[k] || SFX.tap)();
   },
   // Fight updates from setFight(): start, each revealed turn, and the result.
