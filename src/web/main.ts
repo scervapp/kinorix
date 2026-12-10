@@ -6,6 +6,9 @@ import { Game, inDen, HEARTS, heartsOf, nextHeartAt, RATION_MS, RATION_TO, speci
 import { petSvg, eggSvg, backdrop, stagePhoto, stateFilter, fightPhoto, kinoMedia, kinoStill, upgrade3D, grab3D, reuse3D } from './art';
 import { closeupRibbons, rackSvg, fightRibbons, badgeShelf, newHonors } from './honors';
 import { audio } from './audio';
+import { ic, iconize } from './icons';
+import * as fx from './fx';
+import { bubbleHtml } from './bubble';
 import { STATS, STAT_NAME, STAT_ICON, STAT_DESC, statsOf, budget, total, shown, statMult } from '../game/stats';
 
 const $ = id => document.getElementById(id);
@@ -50,6 +53,7 @@ async function act(k, a = {}) {
   const before = S && S.pet ? snapPet(S.pet) : null;
   try { await api('act', { k, a }); audio.action(k, S); } catch { /* toast shown */ } finally { busy = false; }
   if (before && S.pet && S.pet.id === before.id && GAIN_ACTS.includes(k)) floatGains(before, S.pet);
+  if (before && S.pet && S.pet.id === before.id && GAIN_ACTS.includes(k)) fx.care(k);
   if (!S.ageOk) return showSetup();
   render();
 }
@@ -91,12 +95,13 @@ const NEEDS = [
   ['mood', 20, ['Are you still there?', '*sighs and looks at you*', 'Play with me? Just for a bit?']],
 ];
 let lastNeed = 0;
+const NEED_EM = { thirst: 'water', hunger: 'feed', health: 'heal', clean: 'clean', mood: 'sad' };
 /** Between taps, a Kino that needs something says so, so the meters feel like a creature asking, not numbers. */
 function askForNeeds() {
   const p = S && S.pet; if (!p || p.status !== 'alive' || B() || TAB !== 'home' || Date.now() < bubbleT + 6000 || Date.now() - lastNeed < 40000) return;
   if (p.koUntil > now() || inDen(S, now())) return;
   const hit = NEEDS.find(([k, lim]) => p[k] < lim); if (!hit) return;
-  lastNeed = Date.now(); say(hit[2][(Math.random() * hit[2].length) | 0], 5000); audio.action('need', S);
+  lastNeed = Date.now(); say(hit[2][(Math.random() * hit[2].length) | 0], 5000, NEED_EM[hit[0]]); audio.action('need', S);
 }
 /** Compact stat strip: icon and value for each stat, then points used of the level's budget. */
 function statRow(p) { const st = statsOf(p); return STATS.map(k => `<span title="${esc(STAT_NAME[k] + ': ' + STAT_DESC[k])}">${STAT_ICON[k]} ${shown(st[k])}</span>`).join('') + `<small title="Stat points used of this level's budget. 3 more every level.">${shown(total(p))}/${budget(p)} pts</small>`; }
@@ -112,7 +117,7 @@ function watchLevel() {
   const ex = expr(p.genes, p.lvl), grew = Object.entries(UNL).filter(([k, [a]]) => a > was && a <= p.lvl && ex[k] !== 'none' && ex[k] !== 'plain').map(([k]) => `${ex[k]} ${GLABEL[k].toLowerCase()}`);
   const sub = evolved ? `Now a ${speciesName(p)}${grew.length ? `, growing ${grew.join(', ')}` : ''}` : grew.length ? `Growing in: ${grew.join(', ')}` : big ? `${esc(p.name)} is getting bigger and stronger` : nextMilestone(p);
   LVLUP = { until: Date.now() + (big ? 4200 : 3000), html: `<div class="lvlup${big ? ' big' : ''}"><i class="rays"></i><div><small>${evolved ? `${esc(p.name)} evolved!` : big ? `${esc(p.name)} grew!` : 'Level up!'}</small><b>Lv ${p.lvl}</b>${gained > 1 ? `<small>+${gained} levels</small>` : ''}<em>${esc(sub)}</em></div></div>` };
-  showLvlUp();
+  showLvlUp(); fx.levelUp(big);
 }
 function showLvlUp() {
   const scr = $('screen'); if (!scr || !LVLUP || Date.now() > LVLUP.until) { LVLUP = null; return; }
@@ -124,6 +129,7 @@ function toast(t) { const d = document.createElement('div'); d.className = 'toas
 
 /* ---------------- sign-in ---------------- */
 async function boot() {
+  iconize(document.body);
   CFG = await fetch('/api/config').then(r => r.json());
   if (CFG.dev) {
     let id = localStorage.getItem('kinorix-dev-id');
@@ -337,7 +343,8 @@ setInterval(() => {
 const B = () => FIGHT;
 const PC = () => (S.pet ? S.pet.chat || [] : []);
 const gst = p => ({ mood: p.mood, energy: p.koUntil > now() ? 0 : p.energy, clean: p.clean, health: p.health, g: expr(p.genes, p.lvl), wounds: p.wounds, scars: (p.wins || 0) >= 5 ? Math.min(4, 1 + Math.floor((p.wins + (p.losses || 0)) / 20)) : 0 });
-function say(t, ms = 4000) { bubbleTxt = t; bubbleT = Date.now() + ms; const b = $('bubble'); if (b) { b.textContent = t; b.classList.add('on'); } }
+let bubbleEm = '';
+function say(t, ms = 4000, em = '') { bubbleTxt = t; bubbleEm = em; bubbleT = Date.now() + ms; const b = $('bubble'); if (b) { b.innerHTML = bubbleHtml(t, S && S.pet, em); if (b.querySelector('.kb-babble') && !localStorage.getItem('kinorix-babble-tip')) { localStorage.setItem('kinorix-babble-tip', '1'); setTimeout(() => toast(`${S.pet.name} speaks in Kino sounds for now. Grow your bond and you'll start to understand its words.`), 1200); } b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); } }
 
 function renderScreen() {
   const p = S.pet, el = $('screen'), b = B(); let key, html;
@@ -356,10 +363,10 @@ function renderScreen() {
     html = `<div class="duel">${kinoMedia(p, { cls: `duel-me${meDown ? ' down' : ''}${rf.me}`, clip: !meDown && rf.me.includes('lunge') ? 'attack' : 'idle', fallback: fightPhoto(p.sp, p.stage), k3d: { fx: rf.fxMe, glow: glowMe } })}${kinoMedia(o, { cls: `duel-op${opDown ? ' down' : ''}${rf.op}`, clip: !opDown && rf.op.includes('lunge') ? 'attack' : 'idle', fallback: fightPhoto(o.sp, o.stage), k3d: { fx: rf.fxOp, glow: glowOp } })}${rf.layer}</div><div class="hp"><div>${esc(p.name)} · ${EL[p.sp]} · ${mh}/${b.me.max}<i><b style="width:${(mh / b.me.max) * 100}%${drain('me', b.me.max, 1.45)}"></b></i>${fightGauges(b.me, 'var(--sun)')}<small>${fx(b.me)}</small></div><div>${b.keeper ? `<span class="keeper">${esc(b.keeper.name)} · ${b.keeper.record.w}–${b.keeper.record.l}</span><br>` : ''}${esc(o.name)} · ${EL[o.sp]} · Lv ${o.lvl}<i><b style="width:${(oh / o.max) * 100}%;background:#e5484d${drain('opp', o.max, 0.75)}"></b></i>${fightGauges(o, '#e5484d', true)}<small>${fx(o)}</small></div></div>`;
   } else if (['dead', 'lost', 'legend'].includes(p.status)) {
     key = 'dead' + p.status;
-    html = `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice">${backdrop()}${p.status !== 'lost' ? `<ellipse cx="200" cy="232" rx="60" ry="9" fill="#000" opacity=".2"/><path d="M160 232V150C160 118 240 118 240 150V232Z" fill="${p.status === 'legend' ? '#f2c94c' : '#b7aebf'}" stroke="#4a3f52" stroke-width="3"/><path d="M168 228V152C168 128 192 124 200 124" stroke="#fff" stroke-width="4" opacity=".4" fill="none"/><text x="200" y="168" text-anchor="middle" font-family="Fredoka,sans-serif" font-size="20" fill="#36194a">${esc(p.name)}</text><text x="200" y="192" text-anchor="middle" font-family="Nunito,sans-serif" font-size="13" fill="#36194a">Lv ${p.lvl} · ${esc(speciesName(p))}</text><circle cx="170" cy="230" r="6" fill="#ff8fb1"/><circle cx="182" cy="232" r="5" fill="#ffc83d"/>` : `<path d="M150 232l50-40 50 40" stroke="#8a6a4a" stroke-width="6" fill="none"/><text x="200" y="180" text-anchor="middle" font-family="Fredoka,sans-serif" font-size="18" fill="#36194a">${esc(p.name)} is gone</text>`}</svg>`;
+    html = `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice">${backdrop()}${p.status !== 'lost' ? `<ellipse cx="200" cy="232" rx="60" ry="9" fill="#000" opacity=".2"/><path d="M160 232V150C160 118 240 118 240 150V232Z" fill="${p.status === 'legend' ? '#f2c94c' : '#b7aebf'}" stroke="#4a3f52" stroke-width="3"/><path d="M168 228V152C168 128 192 124 200 124" stroke="#fff" stroke-width="4" opacity=".4" fill="none"/><text x="200" y="168" text-anchor="middle" font-family="Oxanium,sans-serif" font-size="20" fill="#36194a">${esc(p.name)}</text><text x="200" y="192" text-anchor="middle" font-family="Nunito,sans-serif" font-size="13" fill="#36194a">Lv ${p.lvl} · ${esc(speciesName(p))}</text><circle cx="170" cy="230" r="6" fill="#ff8fb1"/><circle cx="182" cy="232" r="5" fill="#ffc83d"/>` : `<path d="M150 232l50-40 50 40" stroke="#8a6a4a" stroke-width="6" fill="none"/><text x="200" y="180" text-anchor="middle" font-family="Oxanium,sans-serif" font-size="18" fill="#36194a">${esc(p.name)} is gone</text>`}</svg>`;
   } else if (p.status === 'gone') {
     key = 'gone';
-    html = `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice">${backdrop()}<path d="M120 232C150 226 170 236 200 230S260 224 290 232" stroke="#6b4a2b" stroke-width="4" stroke-dasharray="4 10" fill="none"/><rect x="150" y="150" width="100" height="56" rx="8" fill="#fff6e6" stroke="#36194a" stroke-width="3"/><text x="200" y="176" text-anchor="middle" font-family="Fredoka,sans-serif" font-size="16" fill="#36194a">${esc(p.name)} ran away</text><text x="200" y="196" text-anchor="middle" font-family="Nunito,sans-serif" font-size="12" fill="#36194a">Search before the trail goes cold</text></svg>`;
+    html = `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice">${backdrop()}<path d="M120 232C150 226 170 236 200 230S260 224 290 232" stroke="#6b4a2b" stroke-width="4" stroke-dasharray="4 10" fill="none"/><rect x="150" y="150" width="100" height="56" rx="8" fill="#fff6e6" stroke="#36194a" stroke-width="3"/><text x="200" y="176" text-anchor="middle" font-family="Oxanium,sans-serif" font-size="16" fill="#36194a">${esc(p.name)} ran away</text><text x="200" y="196" text-anchor="middle" font-family="Nunito,sans-serif" font-size="12" fill="#36194a">Search before the trail goes cold</text></svg>`;
   } else {
     const st = gst(p), h = new Date().getHours();
     key = [p.id, inDen(S, now()), p.lvl, p.sp, p.stage, p.branch, p.mood > 65 ? 2 : p.mood < 30 ? 0 : 1, p.mood > 45, p.energy < 8, p.clean < 30, p.health < 40, p.wounds, h < 6 || h >= 20].join();
@@ -371,18 +378,18 @@ function renderScreen() {
   // Mood of the arena: the tournament is darker with a spotlight, sudden heat glows red, and a fallen Kino drains the color.
   el.classList.toggle('tourney', !!b && b.kind === 'tourney'); el.classList.toggle('heat', !!b && !b.over && (b.turn || 0) >= 6);
   el.classList.toggle('fallen', !!b && b.over === 'dead');
-  if (key !== sceneKey) { sceneKey = key; const keep = grab3D(el); el.innerHTML = html + '<div class="bubble" id="bubble"></div>'; reuse3D(keep, el); upgrade3D(el); if (Date.now() < bubbleT) { $('bubble').classList.add('on'); $('bubble').textContent = bubbleTxt; } showLvlUp(); }
+  if (key !== sceneKey) { sceneKey = key; const keep = grab3D(el); el.innerHTML = html + '<div class="bubble" id="bubble"></div>'; reuse3D(keep, el); upgrade3D(el); if (Date.now() < bubbleT) { $('bubble').classList.add('on'); $('bubble').innerHTML = bubbleHtml(bubbleTxt, S && S.pet, bubbleEm); } showLvlUp(); }
 }
 
 const ICONS = [
-  ['data-ui="feed"', '', 'Feed', '<path d="M2.5 11h19a9.5 8 0 01-19 0z" fill="#e5484d"/><path d="M2.5 11h19" stroke="#a52a2e" stroke-width="1.5"/><circle cx="8" cy="9.5" r="2" fill="#c98a4a"/><circle cx="12" cy="8.5" r="2.4" fill="#d99a55"/><circle cx="16" cy="9.5" r="2" fill="#c98a4a"/>'],
-  ['data-act="water"', 'waterb', 'Water', '<path d="M12 2.5c4 5 6.5 8.3 6.5 11.7a6.5 6.5 0 01-13 0C5.5 10.8 8 7.5 12 2.5z" fill="#4aa3df"/><path d="M9 14.5a3 3 0 002.5 3" stroke="#d9f0ff" stroke-width="1.8" fill="none" stroke-linecap="round"/>'],
-  ['data-act="play"', '', 'Play', '<circle cx="12" cy="12" r="9" fill="#ff8fb1"/><path d="M3.5 9.5c5.5 2 11.5 2 17 0" stroke="#fff" stroke-width="2.4" fill="none"/><path d="M3.5 14.5c5.5-2 11.5-2 17 0" stroke="#ffc83d" stroke-width="2.4" fill="none"/>'],
-  ['data-act="clean"', '', 'Clean', '<circle cx="9" cy="14" r="6" fill="#d9f0ff" stroke="#7fd0ff" stroke-width="1.5"/><circle cx="17" cy="7.5" r="3.5" fill="#d9f0ff" stroke="#7fd0ff" stroke-width="1.5"/><circle cx="18.5" cy="16" r="2.2" fill="#d9f0ff" stroke="#7fd0ff" stroke-width="1.5"/><path d="M6.5 11.5a3 3 0 012-1.5" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/>'],
-  ['data-ui="train"', 'trainb', 'Train', '<rect x="2" y="8.5" width="3" height="7" rx="1" fill="#6b5a75"/><rect x="5" y="6.5" width="3" height="11" rx="1" fill="#36194a"/><rect x="16" y="6.5" width="3" height="11" rx="1" fill="#36194a"/><rect x="19" y="8.5" width="3" height="7" rx="1" fill="#6b5a75"/><rect x="8" y="11" width="8" height="2" fill="#9a8aa5"/>'],
-  ['data-act="spar"', 'sparb', 'Spar', '<ellipse cx="12" cy="15.5" rx="5" ry="4.2" fill="#c4561c"/><ellipse cx="5.5" cy="9.5" rx="2.2" ry="2.6" fill="#f08a3c"/><ellipse cx="9.5" cy="5.8" rx="2.2" ry="2.6" fill="#f08a3c"/><ellipse cx="14.5" cy="5.8" rx="2.2" ry="2.6" fill="#f08a3c"/><ellipse cx="18.5" cy="9.5" rx="2.2" ry="2.6" fill="#f08a3c"/>'],
-  ['data-ui="forage"', 'forageb', 'Forage', '<path d="M4 12h16l-2 8H6z" fill="#b07a45"/><path d="M4 12h16" stroke="#7a4f27" stroke-width="1.5"/><path d="M6 15h12M7 18h10" stroke="#8f5e32" stroke-width="1"/><circle cx="9" cy="10" r="2.2" fill="#e5484d"/><circle cx="13" cy="9" r="2.2" fill="#7a3db0"/><path d="M15 11c0-3 2-5 5-6-0 3-2 5-5 6z" fill="#5fae4f"/>'],
-  ['data-fight="queue"', 'rankedb', 'Ranked', '<path d="M4 3l11 11-2 2L2 5z" fill="#dfe6ee" stroke="#8a97a6" stroke-width="1"/><path d="M20 3L9 14l2 2L22 5z" fill="#dfe6ee" stroke="#8a97a6" stroke-width="1"/><path d="M13 16l5 5M11 16l-5 5" stroke="#ffc83d" stroke-width="2.6" stroke-linecap="round"/><path d="M15.5 13.5l3 3M8.5 13.5l-3 3" stroke="#c4561c" stroke-width="2.6" stroke-linecap="round"/>', 'risk'],
+  ['data-ui="feed"', '', 'Feed', 'feed'],
+  ['data-act="water"', 'waterb', 'Water', 'water'],
+  ['data-act="play"', '', 'Play', 'play'],
+  ['data-act="clean"', '', 'Clean', 'clean'],
+  ['data-ui="train"', 'trainb', 'Train', 'train'],
+  ['data-act="spar"', 'sparb', 'Spar', 'spar'],
+  ['data-ui="forage"', 'forageb', 'Forage', 'forage'],
+  ['data-fight="queue"', 'rankedb', 'Ranked', 'ranked', 'risk'],
 ];
 function renderBelow() {
   const p = S.pet, el = $('below'), b = B();
@@ -403,7 +410,7 @@ function renderBelow() {
   if (p.status === 'gone') { el.innerHTML = `<div class="actions"><button class="btn" data-act="search">Search for ${esc(p.name)} (${3 - p.searches} tries left)</button></div>`; return; }
   if (p.status !== 'alive') { const nx = S.roster.find(x => x.status !== 'dead'); el.innerHTML = `<div class="actions"><button class="btn" data-act="again">${nx ? 'Go to ' + esc(nx.name) : 'Hatch a new egg'}</button></div>`; return; }
   const m = [['Hunger', 'hunger', '#ffc83d'], ['Thirst', 'thirst', '#7fd0ff'], ['Mood', 'mood', '#ff8fb1'], ['Energy', 'energy', '#b9a4ff'], ['Health', 'health', '#6dbb5a'], ['Clean', 'clean', '#d9c6ea']];
-  if (fresh) el.innerHTML = `<div class="xprow"><span id="xpl"></span><div class="bar"><b id="xpb"></b></div><span id="xpv"></span></div><div class="strow" id="strow"></div><div class="meters" id="meters">${m.map(([n, k, c]) => `<span>${n}</span><div class="bar"><b id="m-${k}" style="background:${c}"></b></div><span id="v-${k}"></span>`).join('')}</div><div class="icons" id="acts">${ICONS.map(([attr, id, label, svg, cls]) => `<button class="ibtn${cls ? ' ' + cls : ''}" ${attr} ${id ? `id="${id}"` : ''} aria-label="${label}"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>${id === 'waterb' ? '<i id="watern"></i>' : ''}</span><small>${label}</small></button>`).join('')}</div><div class="actions" id="acts2"><button class="btn alt" id="wakeb" data-act="wake" hidden></button><button class="btn alt" id="rationb" data-act="ration" hidden>Free emergency ration</button><button class="btn alt" id="denb"></button><button class="btn alt" id="breedb" data-act="breedopen"></button><button class="btn alt" id="studb" data-act="stud" hidden></button><button class="btn" id="honorb" data-act="honor" hidden>Honor as a legend</button></div><p class="stat" id="stat"></p>`;
+  if (fresh) el.innerHTML = `<div class="xprow"><span id="xpl"></span><div class="bar"><b id="xpb"></b></div><span id="xpv"></span></div><div class="strow" id="strow"></div><div class="meters" id="meters">${m.map(([n, k, c]) => `<span>${n}</span><div class="bar"><b id="m-${k}" style="background:${c}"></b></div><span id="v-${k}"></span>`).join('')}</div><div class="icons" id="acts">${ICONS.map(([attr, id, label, svg, cls]) => `<button class="ibtn${cls ? ' ' + cls : ''}" ${attr} ${id ? `id="${id}"` : ''} aria-label="${label}"><span class="ic">${ic(svg)}${id === 'waterb' ? '<i id="watern"></i>' : ''}</span><small>${label}</small></button>`).join('')}</div><div class="actions" id="acts2"><button class="btn alt" id="wakeb" data-act="wake" hidden></button><button class="btn alt" id="rationb" data-act="ration" hidden>Free emergency ration</button><button class="btn alt" id="denb"></button><button class="btn alt" id="breedb" data-act="breedopen"></button><button class="btn alt" id="studb" data-act="stud" hidden></button><button class="btn" id="honorb" data-act="honor" hidden>Honor as a legend</button></div><p class="stat" id="stat"></p>`;
   for (const [, k, c] of m) { const v = Math.round(p[k]); $('m-' + k).style.width = v + '%'; $('m-' + k).style.background = v < 20 ? '#e5484d' : c; $('v-' + k).textContent = v; }
   $('watern').textContent = S.inv.Water || 0;
   const top = p.lvl >= MAX_LVL, capped = !top && p.lvl >= SPAR_CAP;
@@ -673,7 +680,7 @@ function recLine(p) {
 }
 async function snapKino() {
   const p = S.pet; if (!p) return;
-  const st = gst(p), F = "Fredoka,'Arial Rounded MT Bold',Nunito,Arial,sans-serif";
+  const st = gst(p), F = "Oxanium,Inter,Arial,sans-serif";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 400 500"><image href="${kinoStill(p)}" x="0" y="0" width="400" height="400" preserveAspectRatio="xMidYMax slice"${stateFilter(st) ? ` style="filter:${stateFilter(st)}"` : ''}/><rect y="400" width="400" height="100" fill="#36194a"/><text x="24" y="440" font-family="${F}" font-weight="700" font-size="26" fill="#fff">${esc(p.name)}</text><text x="24" y="468" font-family="${F}" font-size="14" fill="#e6d6f2">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · ${p.wins}–${p.losses}</text>${recLine(p) ? `<text x="24" y="489" font-family="${F}" font-size="12" fill="#c9b3dc">${esc(recLine(p))}</text>` : ''}${rackSvg(p, 376, 424)}<text x="376" y="476" text-anchor="end" font-family="${F}" font-weight="700" font-size="16" fill="#ffc83d">Kinorix</text></svg>`;
   // A picture drawn from an SVG can't load other files, so the Kino art goes in as data.
   let out = svg;
@@ -699,7 +706,7 @@ function setTab(t) {
 function badge(id, n) { const b = $('badge-' + id); if (!b) return; b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); }
 function renderHud() {
   if (!S) return;
-  $('hudCoins').textContent = S.coins; $('hudLvl').textContent = plevel(S);
+  fx.coins(S.coins); fx.studio(S.pet?.sp, !!(S.pet && S.pet.status === 'alive')); $('hudLvl').textContent = plevel(S);
   const mn = TOUR?.mine, open = mn && (mn.st === 'open' || mn.st === 'live');
   $('hudTour').hidden = !open; if (open) $('hudTour').textContent = mn.st === 'live' ? 'Fighting' : mn.ready ? 'Waiting…' : 'Fight now!';
   const q = S.q || { list: [] };
