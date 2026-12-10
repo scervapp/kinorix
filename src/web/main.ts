@@ -326,7 +326,7 @@ setInterval(() => {
   }
   const bar = $('ftimer');
   if (bar) { const left = Math.max(0, FT.deadline - t); bar.style.width = (left / 15000) * 100 + '%'; bar.style.background = left < 5000 ? '#e5484d' : 'var(--sun)'; const n = $('fsecs'); if (n) n.textContent = Math.ceil(left / 1000) + 's'; if (ph === 'pick' && Date.now() >= FT.start) audio.tick(Math.ceil(left / 1000)); }
-  const ol = $('fopp'); if (ol) ol.textContent = oppLocked() ? 'Rival locked in' : 'Rival is choosing…';
+  const ol = $('fopp'); if (ol) ol.textContent = ol.classList.contains('fopp') ? (oppLocked() ? 'Rival ✔' : 'Rival …') : oppLocked() ? 'Rival locked in' : 'Rival is choosing…';
   renderScreen(); renderBelow();
 }, 250);
 
@@ -416,33 +416,39 @@ function renderBelow() {
 /** Energy and finisher charge, shown inside each fighter's health card on the fight screen. */
 function fightGauges(c, col, rival = false) {
   const en = Math.max(0, Math.min(10, c.en || 0)), fo = c.focus || 0;
-  return `<span class="gauge"><span class="pips" title="${rival ? 'Rival energy' : 'Your energy'}: ${en} of 10">${Array.from({ length: 10 }, (_, i) => `<i style="background:${i < en ? col : 'transparent'}"></i>`).join('')}</span><span class="focus${rival ? ' rival' : ''}" title="${rival ? "The rival's finisher. At 3 it can unleash it." : "Win a turn (beat the rival's move or hit harder) to charge it. At 3 your finisher unlocks."}">🔥${[0, 1, 2].map(i => `<i class="${i < fo ? 'on' : ''}"></i>`).join('')}</span></span>`;
+  return `<span class="gauge"><span class="g-en" title="${rival ? 'Rival energy' : 'Energy'}: ${en} of 10. Moves cost energy; +2 every turn.">⚡<i><u style="width:${en * 10}%;background:${col}"></u></i><em>${en}</em></span><span class="g-fo${rival ? ' rival' : ''}" title="${rival ? "Rival's finisher: at 3 it can unleash it." : 'Finisher: win 3 turns to unlock it.'}">🔥${[0, 1, 2].map(i => `<i class="${i < fo ? 'on' : ''}"></i>`).join('')}</span></span>`;
 }
 function fightPanel(b, p) {
   const ph = phase(), R = FT.reveal, o = b.opp;
-  const hist = o.hist?.length ? `Rival's last: ${o.hist.slice(-3).map(m => esc(moveLabel(o, m))).join(', ')}` : 'No rival moves yet';
   const turn = `<b>Turn ${Math.min(b.turn, b.maxTurns || 12)} of ${b.maxTurns || 12}</b>`;
   const tag = b.kind === 'tourney' ? '<span class="deathtag">Death match</span> ' : '';
-  // The read is one tappable line so the fight screen keeps the space; tap to see all of it.
-  const read = `<details class="fread"><summary>${fightRead(b)}</summary></details>${b.turn <= 1 ? fightRibbons(b.me, o) : ''}`;
+  // One bold clue per turn instead of paragraphs: the most useful thing to look at right now.
+  const read = `<p class="ftip">${fightTip(b)}</p>${b.turn <= 1 ? fightRibbons(b.me, o) : ''}`;
   const rv = R && (ph === 'reveal' || ph === 'over') ? `<div class="reveal">${R.log.slice(0, 4).map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
   if (ph === 'over') return `${rv}<div class="confirm"><h3>${b.over === 'win' ? `${esc(p.name)} wins!` : b.over === 'dead' ? `${esc(b.me.name)} has fallen` : b.soft ? `${esc(b.me.name)} is worn out` : `${esc(b.me.name)} is knocked out`}</h3><p>${esc(b.result || '')}</p><div class="actions"><button class="btn" data-act="home">Back to the meadow</button></div></div>`;
   if (ph === 'reveal') return `<p class="note fline">${tag}${turn}</p>${rv}`;
   if (ph === 'wait') return `<p class="note fline">${tag}${turn}</p><div class="confirm"><h3>Locked in${FT.locked && FT.locked.m !== '?' ? ': ' + esc(moveLabel(b.me, FT.locked.m)) : ''}</h3><p id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</p></div>`;
   const started = Date.now() >= FT.start;
-  return `<div class="ftimer"><b id="ftimer"></b></div><p class="note fline">${tag}${turn} · <span id="fsecs"></span> · <span id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</span> · ${hist}</p>${read}<div class="moves">${b.moves.filter(x => x.m !== 'finish' || !x.why).map(x => { const tip = MOVE_TIP[x.m] || (x.m === 'elder' ? ELD[p.sp][1] : x.m === 'finish' ? 'Unstoppable: can\'t be dodged, pierces guard.' : POW[powKey(p)]?.[1] || ''), wait = x.why && /Ready in (\d+)/.exec(x.why)?.[1]; return `<button class="move${x.m === 'finish' ? ' finish' : ''}${!x.why && MOVE_BEATS[x.m]?.includes(o.hist?.[o.hist.length - 1]) ? ' good' : ''}" data-move="${x.m}" ${x.why || !started ? 'disabled' : ''} title="${esc(`${x.name}: ${tip}${x.cost ? ` (${x.cost} energy)` : ''}${x.why ? ' · ' + x.why : ''}`)}" aria-label="${esc(`${x.name}, ${x.cost ? x.cost + ' energy' : 'free'}${x.why ? ', ' + x.why : ''}`)}"><span class="mi" aria-hidden="true">${MOVE_ICON[x.m] || '✨'}</span><span class="mn">${esc(x.name)}</span>${x.cost ? `<i class="mc">${x.cost}</i>` : ''}${wait ? `<i class="mw">${wait}</i>` : ''}</button>`; }).join('')}</div><div class="frow"><details class="fhelp"><summary>How moves work</summary><p>⚡ beats 💨 · 🛡️ blocks ⚡ · 🌀 breaks 🛡️ · 💨 beats 💥 and 🌀 · 💥 beats ⚡ and 🌀. Glowing moves beat the rival's last move. Win 3 turns to unlock a 🔥 finisher.</p></details><button class="giveup" data-fight="forfeit">Give up</button></div>`;
+  return `<div class="fturn">${tag}${turn}<div class="ftimer"><b id="ftimer"></b></div><span id="fsecs"></span><span id="fopp" class="fopp">${oppLocked() ? 'Rival ✔' : 'Rival …'}</span></div>${read}<div class="moves">${b.moves.filter(x => x.m !== 'finish' || !x.why).map(x => { const tip = MOVE_TIP[x.m] || (x.m === 'elder' ? ELD[p.sp][1] : x.m === 'finish' ? 'Unstoppable: can\'t be dodged, pierces guard.' : POW[powKey(p)]?.[1] || ''), wait = x.why && /Ready in (\d+)/.exec(x.why)?.[1]; return `<button class="move${x.m === 'finish' ? ' finish' : ''}${!x.why && MOVE_BEATS[x.m]?.includes(o.hist?.[o.hist.length - 1]) ? ' good' : ''}" data-move="${x.m}" ${x.why || !started ? 'disabled' : ''} title="${esc(`${x.name}: ${tip}${x.cost ? ` (${x.cost} energy)` : ''}${x.why ? ' · ' + x.why : ''}`)}" aria-label="${esc(`${x.name}, ${x.cost ? x.cost + ' energy' : 'free'}${x.why ? ', ' + x.why : ''}`)}"><span class="mi" aria-hidden="true">${MOVE_ICON[x.m] || '✨'}</span><span class="mn">${esc(x.name)}</span>${x.cost ? `<i class="mc">${x.cost}</i>` : ''}${wait ? `<i class="mw">${wait}</i>` : ''}</button>`; }).join('')}</div><div class="frow"><details class="fhelp"><summary>How moves work</summary><p>⚡ beats 💨 · 🛡️ blocks ⚡ · 🌀 breaks 🛡️ · 💨 beats 💥 and 🌀 · 💥 beats ⚡ and 🌀. Glowing moves beat the rival's last move. Win 3 turns to unlock a 🔥 finisher.</p></details><button class="giveup" data-fight="forfeit">Give up</button></div>`;
 }
-/** What a keeper can read before picking: their own Kino's bond, and the rival's temperament and habits so far. */
-function fightRead(b) {
-  const me = b.me, o = b.opp, bond = Math.round(Math.max(0, Math.min(100, (me.trust ?? 50) - 5 * (me.resent || 0))));
-  const obey = Math.round(Math.max(0.4, Math.min(0.98, 0.65 + 0.33 * Math.pow(bond / 100, 0.8) - 0.03 * (me.wounds || 0) - ((me.hunger ?? 80) < 20 ? 0.05 : 0))) * 100);
-  const mine = `♥ Bond ${bond}: obeys about ${obey}% of the time${me.resent >= 2 ? ', may sulk (resentful)' : bond >= 75 ? ', started 1 charge into its finisher' : ''}`;
-  const temper = (o.bold ?? 50) > 62 ? 'Hot-headed: if it disobeys it swings a heavy blow' : (o.bold ?? 50) < 38 ? 'Timid: if it disobeys it guards' : '';
-  const h = o.hist || [], n = h.length, att = h.filter(m => ATTACKS.includes(m)).length, def = h.filter(m => m === 'guard' || m === 'dodge').length;
-  const habit = n < 3 ? '' : att / n >= 0.6 ? `Plays aggressive (${att} of ${n} attacks)` : def / n >= 0.6 ? `Plays defensive (${def} of ${n} guards/dodges)` : h.filter(m => m === 'feint').length >= 2 ? 'Likes to feint' : 'Mixes it up';
-  const next = (me.turns || 0) + 1, heat = next >= 6 ? `🔥 Sudden heat: hits x${(1 + 0.2 * (next - 5)).toFixed(1)}` : next === 5 ? 'Sudden heat starts next turn' : '';
-  const ctx = [heat, me.grudge > 1 && `${me.name} holds a grudge: hits 15% harder`, o.grudge > 1 && `${o.name} holds a grudge`, me.home && `${me.name} is on home ground: +15%`, o.home && `${o.name} is on home ground`, o.rattled && `${o.name} looks rattled after that counter (less likely to obey)`, me.rattled && `${me.name} is rattled (less likely to obey)`, (me.hunger ?? 80) < 20 && `${me.name} is hungry and distracted`];
-  return [mine, temper, habit, ...ctx].filter(Boolean).map(esc).join(' · ');
+/** One short clue for this turn, the most useful first, so the keeper always knows what to look at. */
+function fightTip(b) {
+  const me = b.me, o = b.opp, last = o.hist?.[o.hist.length - 1];
+  const bond = Math.round(Math.max(0, Math.min(100, (me.trust ?? 50) - 5 * (me.resent || 0))));
+  const obey = Math.round(Math.max(0.4, Math.min(0.98, 0.65 + 0.33 * Math.pow(bond / 100, 0.8) - 0.03 * (me.wounds || 0) - ((me.hunger ?? 80) < 20 ? 0.05 : 0) - (me.rattled ? 0.1 : 0))) * 100);
+  const next = (me.turns || 0) + 1;
+  const tips = [
+    next === 1 && '⚡ is energy: moves cost it, +2 a turn. 🔥 is the finisher: win 3 turns to unlock it.',
+    (o.focus || 0) >= 3 && '⚠️ Rival\'s finisher is ready. 🛡️ Guard softens it.',
+    (me.focus || 0) >= 3 && '🔥 Your finisher is ready. It can\'t be dodged!',
+    o.en < 1 && '😮‍💨 Rival is out of energy: only Quick or Guard. 🌀 Feint breaks Guard.',
+    o.en < 3 && 'Rival is low on energy: no 💥 Heavy blow this turn.',
+    o.rattled && `${o.name} is rattled and may not listen this turn.`,
+    obey < 80 && next === 2 && `♥ ${me.name} obeys about ${obey}% of the time. Care builds trust.`,
+    next >= 6 && `🔥 Sudden heat: every hit lands x${(1 + 0.2 * (next - 5)).toFixed(1)}.`,
+    last && `Rival used ${moveLabel(o, last)} last. A glowing move beats it.`,
+  ].filter(Boolean);
+  return esc(tips[0] || 'Pick a move before the timer runs out.');
 }
 const MOVE_ICON = { quick: '⚡', heavy: '💥', feint: '🌀', guard: '🛡️', dodge: '💨', sig: '✨', elder: '👑', finish: '🔥' };
 const MOVE_BEATS = { quick: ['dodge'], heavy: ['quick', 'feint'], feint: ['guard'], guard: ['quick'], dodge: ['heavy', 'feint'] };
