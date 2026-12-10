@@ -47,16 +47,37 @@ export function upgrade3D(root: ParentNode = document) {
   import('./kino3d').then(({ mountKino }) => {
     for (const h of hosts) {
       h.dataset.m = '1';
-      mountKino(h, { form: h.dataset.form, rig: h.dataset.rig, clip: h.dataset.clip, turn: +h.dataset.turn, kind: h.dataset.kind })
+      let fx = []; try { fx = JSON.parse(h.dataset.fx || '[]'); } catch { /* none */ }
+      mountKino(h, { form: h.dataset.form, rig: h.dataset.rig, clip: h.dataset.clip, turn: +h.dataset.turn, kind: h.dataset.kind, fx, t0: +h.dataset.t0 || 0, glow: h.dataset.glow || '' })
         .then(ctl => { if (ctl && h.previousElementSibling) (h.previousElementSibling as HTMLElement).style.visibility = 'hidden'; })
         .catch(() => {});
     }
   }).catch(() => {});
 }
+const esc3 = (x: string) => x.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+const role3D = (h: Element) => /duel-me/.test(h.className) ? 'me' : /duel-op/.test(h.className) ? 'op' : 'stage';
+/** Live 3D Kinos inside `root`, to keep across a re-render (see reuse3D). */
+export function grab3D(root: ParentNode): HTMLElement[] { return [...root.querySelectorAll('.k3d-host[data-m]')].filter((h: any) => h.__k3d) as HTMLElement[]; }
+/** After `root` is re-rendered, put the still-running 3D Kinos back in place of their new empty hosts (same form, same
+ *  role) instead of loading them again: no pop-in between fight phases, and effects carry on. Takes the new markup's
+ *  classes (CSS lunges restart), clip, glow and effects. */
+export function reuse3D(old: HTMLElement[], root: ParentNode) {
+  const used = new Set();
+  for (const h of [...root.querySelectorAll('.k3d-host:not([data-m])')] as HTMLElement[]) {
+    const o = old.find(x => !used.has(x) && x.dataset.form === h.dataset.form && role3D(x) === role3D(h)); if (!o) continue;
+    used.add(o); const ctl = (o as any).__k3d;
+    o.className = h.className + ' k3d-on'; o.setAttribute('style', h.getAttribute('style') || '');
+    o.style.animation = 'none'; void o.offsetWidth; o.style.animation = ''; // restart lunges/hops
+    for (const k of ['clip', 'glow', 'fx', 't0']) { if (h.dataset[k] != null) o.dataset[k] = h.dataset[k]; else delete o.dataset[k]; }
+    h.replaceWith(o); if (o.previousElementSibling) (o.previousElementSibling as HTMLElement).style.visibility = 'hidden';
+    ctl.set(h.dataset.clip); ctl.glow(h.dataset.glow || '');
+    if (h.dataset.fx) { try { ctl.fx(JSON.parse(h.dataset.fx), +h.dataset.t0 || Date.now()); } catch { /* none */ } }
+  }
+}
 export function hasClip(k, clip) { return FORMS.has(formKey(k)) && (CLIPS[formKey(k)] || []).includes(clip); }
 /** Markup for a Kino on screen: a muted looping video when the form has the clip, else the still.
  *  `fallback` is the interim art used when the form has no new still yet. */
-export function kinoMedia(k, { cls = '', style = '', alt = '', clip = 'idle', fallback = '' } = {}) {
+export function kinoMedia(k, { cls = '', style = '', alt = '', clip = 'idle', fallback = '', k3d = null } = {}) {
   const f = formKey(k), a = `${cls || FORMS.has(f) ? ` class="${[cls, FORMS.has(f) ? 'k2' : ''].filter(Boolean).join(' ')}"` : ''}${style ? ` style="${style}"` : ''}`;
   if (!FORMS.has(f)) return `<img${a} src="${fallback || stagePhoto(k.sp, k.stage)}" alt="${alt}">`;
   const still = `/art/kino2/${f}.webp`, c = CLIPS[f] || [], use = c.includes(clip) ? clip : c.includes('idle') ? 'idle' : '';
@@ -65,7 +86,7 @@ export function kinoMedia(k, { cls = '', style = '', alt = '', clip = 'idle', fa
     // the still shows at once; the model replaces it when loaded. Fights face right (the rival is mirrored by CSS).
     const duel = /duel-/.test(cls), down = /\bdown\b/.test(cls);
     const c3 = down ? 'ko' : duel ? (clip === 'attack' ? 'attack' : 'fight_idle') : clip;
-    return `<img${a} src="${still}" alt="${alt}"><div class="k3d-host${cls && !/stage-kino/.test(cls) ? ' ' + cls : ''}${/stage-kino/.test(cls) ? ' k3d-stage' : ''}" data-form="${f}" data-rig="${MODELS3D[f]}" data-kind="${k.sp}" data-clip="${c3}" data-turn="${duel ? .9 : -.5}"${style ? ` style="${style}"` : ''} aria-hidden="true"></div>`;
+    return `<img${a} src="${still}" alt="${alt}"><div class="k3d-host${cls && !/stage-kino/.test(cls) ? ' ' + cls : ''}${/stage-kino/.test(cls) ? ' k3d-stage' : ''}" data-form="${f}" data-rig="${MODELS3D[f]}" data-kind="${k.sp}" data-clip="${c3}" data-turn="${duel ? .9 : -.5}"${k3d?.fx?.length ? ` data-fx="${esc3(JSON.stringify(k3d.fx))}" data-t0="${Date.now()}"` : ''}${k3d?.glow ? ` data-glow="${k3d.glow}"` : ''}${style ? ` style="${style}"` : ''} aria-hidden="true"></div>`;
   }
   if (!use || calm) return `<img${a} src="${still}" alt="${alt}">`;
   return `<video${a} src="/art/clips/${f}-${use}.mp4" poster="${still}" autoplay muted playsinline${use === 'idle' ? ' loop' : ''} aria-label="${alt}"></video>`;
