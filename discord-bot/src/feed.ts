@@ -28,6 +28,12 @@ export async function due(now: number, gameUrl: string): Promise<Post[]> {
   at(w.friday, 'friday', { ch: CH.tourney, ping: true, title: 'Sign-ups close tomorrow at noon ET', text: `Last full day to enter your Kino.${count}\n${gameUrl}` });
   at(w.lastCall, 'lastcall', { ch: CH.tourney, ping: true, title: 'Last call: 2 hours to sign up', text: `Sign-ups close ${ts(w.close, 'R')}.${count}\n${gameUrl}` });
 
+  // Weekly leaderboards, Monday 12:30 ET, in the Hall of Legends.
+  if (now >= w.openNotice + 30 * 60000 && now < w.openNotice + 30 * 60000 + LATE) {
+    const text = boardsText(await getBoards(gameUrl).catch(e => (console.error('[boards]', e.message), null)), gameUrl);
+    if (text) out.push({ key: `${w.week}:boards`, ch: CH.legends, title: 'This week\'s top Kinos', text });
+  }
+
   if (!live) return out;
   const T2 = live;
 
@@ -65,6 +71,29 @@ export async function due(now: number, gameUrl: string): Promise<Post[]> {
     if (champ) out.push({ key: `${w.week}:legend`, ch: CH.legends, title: `Week of ${T2.week}`, text: `👑 **${champ.name}** (Lv${champ.lvl}, keeper ${champ.keeper}) holds the Kinorix title, ${champ.streak} week${champ.streak === 1 ? '' : 's'} running.\n${note}` });
   }
   return out;
+}
+
+/** The game's public leaderboards (real players only). */
+export async function getBoards(gameUrl: string): Promise<Boards | null> {
+  const r = await fetch(`${gameUrl.replace(/\/$/, '')}/api/boards`, { signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error(`boards ${r.status}`);
+  return ((await r.json()) as { boards: Boards | null }).boards;
+}
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export interface Boards { champions: any[]; ladder: { label: string; list: any[] }[]; fastest: any[]; bloodlines: any[] }
+const MEDAL = ['🥇', '🥈', '🥉', '4.', '5.'];
+/** Top 5 of each board as one Discord post, or '' when every board is still empty. */
+export function boardsText(B: Boards | null, gameUrl: string) {
+  if (!B) return '';
+  const who = (x: any) => `**${x.name}** (${x.keeper}, Lv${x.lvl})`;
+  const part = (title: string, rows: string[]) => rows.length ? `__${title}__\n${rows.map((r, i) => `${MEDAL[i] || `${i + 1}.`} ${r}`).join('\n')}` : '';
+  const parts = [
+    part('👑 Champions and slayers', B.champions.slice(0, 5).map(x => `${who(x)}: ${[x.titles && `${x.titles} title${x.titles > 1 ? 's' : ''}`, x.slays && `${x.slays} slain`, x.defenses && `${x.defenses} defenses`].filter(Boolean).join(', ')}`)),
+    ...B.ladder.filter(L => L.list.length).map(L => part(`🪜 Ranked, ${L.label}`, L.list.slice(0, 3).map(x => `${who(x)}: ${x.rw}-${x.rl}`))),
+    part('⚡ Fastest knockouts', B.fastest.slice(0, 5).map(x => `${who(x)}: KO in ${x.fast} turns (avg ${x.avg})`)),
+    part('🧬 Top bloodlines', B.bloodlines.slice(0, 5).map(L => `**${L.line} line** (${L.keeper}): ${L.titles ? `${L.titles} titles, ` : ''}${L.w} wins, ${L.slays} slain, gen ${L.gen}`)),
+  ].filter(Boolean);
+  return parts.length ? `${parts.join('\n\n')}\n\nFull boards in the Fight tab: ${gameUrl}` : '';
 }
 
 async function send(g: Guild, p: Post) {

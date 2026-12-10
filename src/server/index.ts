@@ -190,6 +190,12 @@ const server = http.createServer(async (req, res) => {
       const r = await handleWebhook(pay, await readRaw(req), String(req.headers['stripe-signature'] || ''));
       return send(res, r.code, r.body);
     }
+    // Leaderboards are public (the Discord bot posts them weekly): only names, levels and fight records.
+    if (url === '/api/boards' && req.method === 'GET') {
+      const ch = await store.kvGet('champion').catch(() => null);
+      const b = await boards(store, ch?.value).catch(e => { console.error('[boards]', e.message); return null; });
+      return send(res, 200, { boards: b });
+    }
     if (url === '/api/config') return send(res, 200, { dev: DEV, testTools: TEST_TOOLS, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY, hcaptchaSiteKey: HCAPTCHA_SITE_KEY, ai: aiEnabled() });
 
     const uid = await userFrom(req);
@@ -234,11 +240,6 @@ const server = http.createServer(async (req, res) => {
       }
       const o = await run(uid, function fightState(g) { g.advance(); });
       return send(res, 200, reply(o, uid));
-    }
-    if (url === '/api/boards' && req.method === 'GET') {
-      const ch = await store.kvGet('champion').catch(() => null);
-      const b = await boards(store, ch?.value).catch(e => { console.error('[boards]', e.message); return null; });
-      return send(res, 200, { boards: b });
     }
     if (url === '/api/tourney' && req.method === 'GET') {
       // If the game_kv table hasn't been created yet, the rest of the game keeps working.
