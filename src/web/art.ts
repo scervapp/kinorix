@@ -16,6 +16,35 @@ const ART_H = [126, 154, 182];
 export function stagePhoto(sp, stage) { return `/art/stage/${sp}-${Math.min(2, stage)}.webp`; }
 /** Fight stance renders, facing right, Kino centered in a 520x560 crop. The rival is mirrored. */
 export function fightPhoto(sp, stage) { return `/art/fight/${sp}-${Math.min(2, stage)}.webp`; }
+/* ---- Final Kino art: one dark-studio 16:9 still per growth form, plus Flow video clips where made. ----
+ * A form is kind + branch + level band, so a Kino visibly grows between the big evolutions:
+ * hatchling Lv1, young Lv5 and Lv15, elder Lv30, Lv40 and the Lv50 legend. */
+const BRANCHES = ['fierce', 'gentle', 'wild'];
+const BANDS = { 1: [5, 15], 2: [30, 40, 50] };
+/** Forms that have a new still in /art/kino2. Missing forms fall back to the interim art. */
+export const FORMS = new Set<string>([
+  ...KINDS.flatMap(k => [`${k}-base-1`, ...BRANCHES.flatMap(b => [5, 15, 30, 40, 50].map(l => `${k}-${b}-${l}`))]),
+]);
+/** Flow clips per form, /art/clips/<form>-<clip>.mp4. idle loops; attack plays once in fights. */
+export const CLIPS: Record<string, string[]> = {};
+export function formKey(k) {
+  const st = Math.min(2, k.stage || 0), lv = k.lvl || 1;
+  if (!st || !k.branch) return `${k.sp}-base-1`;
+  const band = BANDS[st].filter(b => lv >= b).pop() || BANDS[st][0];
+  return `${k.sp}-${k.branch}-${band}`;
+}
+/** Still image for a Kino: the new form still when there is one, else the interim stage photo. */
+export function kinoStill(k) { const f = formKey(k); return FORMS.has(f) ? `/art/kino2/${f}.webp` : stagePhoto(k.sp, k.stage); }
+export function hasClip(k, clip) { return FORMS.has(formKey(k)) && (CLIPS[formKey(k)] || []).includes(clip); }
+/** Markup for a Kino on screen: a muted looping video when the form has the clip, else the still.
+ *  `fallback` is the interim art used when the form has no new still yet. */
+export function kinoMedia(k, { cls = '', style = '', alt = '', clip = 'idle', fallback = '' } = {}) {
+  const f = formKey(k), a = `${cls || FORMS.has(f) ? ` class="${[cls, FORMS.has(f) ? 'k2' : ''].filter(Boolean).join(' ')}"` : ''}${style ? ` style="${style}"` : ''}`;
+  if (!FORMS.has(f)) return `<img${a} src="${fallback || stagePhoto(k.sp, k.stage)}" alt="${alt}">`;
+  const still = `/art/kino2/${f}.webp`, c = CLIPS[f] || [], use = c.includes(clip) ? clip : c.includes('idle') ? 'idle' : '';
+  if (!use || matchMedia('(prefers-reduced-motion: reduce)').matches) return `<img${a} src="${still}" alt="${alt}">`;
+  return `<video${a} src="/art/clips/${f}-${use}.mp4" poster="${still}" autoplay muted playsinline${use === 'idle' ? ' loop' : ''} aria-label="${alt}"></video>`;
+}
 export function stateFilter(st) {
   const asleep = !st.dead && st.energy <= 0;
   return st.dead ? 'grayscale(1) brightness(.8)' : asleep ? 'brightness(.7) saturate(.8)' : st.health < 40 ? 'saturate(.7) brightness(.92)' : st.clean < 30 ? 'sepia(.3) saturate(.85)' : st.mood < 30 ? 'saturate(.8)' : '';
