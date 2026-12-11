@@ -1,6 +1,7 @@
 // Kinorix fight rules: both keepers pick a move in secret, then both moves resolve together.
 // Pure functions shared by AI fights (stored in the player's state) and live fights (server rooms).
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { kinoColor } from './color.js';
 import { ROLE, POW, ELD, adv, powKey, clamp } from './data.js';
 import { topRibbons } from './honors.js';
 import { statsOf, statMult, blockSoak, slipChance, surgeChance } from './stats.js';
@@ -27,7 +28,7 @@ export interface Fighter {
   hp: number; max: number; en: number; cd: number; elderUsed: boolean; slot: 'sig' | 'elder';
   burn: number; poison: number; regen: number; thorns: number; murk: boolean; stun: boolean;
   root: boolean; stagger: boolean; lastDodge: boolean; hitTaken: number; home?: boolean; grudge?: number;
-  genes?: any; hist: string[]; rib?: { id: string; n: number }[];
+  genes?: any; tint?: { color: string; name: string; shiny: boolean; filter: string; alleles: [string, string] }; hist: string[]; rib?: { id: string; n: number }[];
   /** Times this fight the Kino read the rival's move (capped at FOCUS_MAX); dm scales its damage (shorter spars). */
   focus?: number; dm?: number; counter?: boolean; turns?: number; rattled?: number;
   off: number; def: number; agi: number; foc: number; nHit?: number; nBlock?: number; nDodge?: number; nSlip?: number; tDodge?: number; tGuard?: number; finKO?: boolean; tape?: Tape | null;
@@ -57,7 +58,7 @@ export function makeFighter(p: any, o: { home?: boolean; grudge?: number; slot?:
     trust: p.trust ?? 50, bold: p.bold ?? 50, resent: p.resent || 0, hunger: p.hunger ?? 80, wounds,
     hp, max, en: EN_START, cd: 0, elderUsed: false, slot: o.slot || ((p.stage || 0) >= 2 ? 'elder' : 'sig'),
     burn: 0, poison: 0, regen: 0, thorns: 0, murk: false, stun: false, root: false, stagger: false, lastDodge: false, hitTaken: 0,
-    home: o.home, grudge: o.grudge, genes: p.genes, hist: [], rib: p.rib || topRibbons(p), ...statsOf(p), nHit: 0, nBlock: 0, nDodge: 0, tape: tapeOf(p),
+    home: o.home, grudge: o.grudge, genes: p.genes, tint: kinoColor(p), hist: [], rib: p.rib || topRibbons(p), ...statsOf(p), nHit: 0, nBlock: 0, nDodge: 0, tape: tapeOf(p),
     focus: clamp((p.trust ?? 50) - 5 * (p.resent || 0)) >= BOND_FOCUS ? 1 : 0, // a deep bond starts the fight one charge into the finisher
   };
 }

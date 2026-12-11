@@ -8,6 +8,8 @@ import {
   STUD_FEE, STUD_REWARD, BREED_LVL, BLOOD_LVL, SPAR_CAP, MAX_LVL, FREE_CHAT_PER_DAY,
   adv, powKey, need, clamp, rnd, pick, type Sp,
 } from './data.js';
+import { COLORS, NORMAL_COLORS, SHINY_COLORS, palOf, pickColor } from './color.js';
+export { COLORS, palOf, kinoColor } from './color.js';
 import { makeFighter, resolveTurn, aiPick, tellFor, blocked, TURN_MS, GRACE_MS, REVEAL_MS, MAX_TURNS, KO_MS, type Move, type Style } from './fight.js';
 import { thinkMs, type Keeper } from './keepers.js';
 import { gainStat, genStats, headStart, STAT_NAME, type StatKey } from './stats.js';
@@ -104,14 +106,23 @@ export function genome(sp: string) {
   const bias: Record<string, string> = ({ ember: { tail: 'fluffy', breath: 'fire' }, moss: { tail: 'none', breath: 'spore' }, pud: { tail: 'fin', breath: 'bubble' }, air: { tail: 'fluffy', wings: 'feathered', breath: 'frost' } } as any)[sp] || {};
   const g: Record<string, [string, string]> = {};
   for (const k in GENES) g[k] = [bias[k] && Math.random() < 0.6 ? bias[k] : pickA(k), pickA(k)];
+  (g as any).pal = [pickColor(), pickColor(0)];
   return g;
 }
-export function cross(a: any, b: any) {
+/** ka, kb: the parent Kinos, so parents born before color genes pass on the colors they show. */
+export function cross(a: any, b: any, ka?: any, kb?: any) {
   const g: Record<string, string[]> = {}, muts: string[] = [];
   for (const k in GENES) {
     g[k] = [a[k][(Math.random() * 2) | 0], b[k][(Math.random() * 2) | 0]];
     if (Math.random() < 0.05) { const i = (Math.random() * 2) | 0; g[k][i] = pickA(k); muts.push(GLABEL[k]); }
   }
+  // color: one allele from each parent (Kinos born before color genes count by their fixed pair);
+  // 4% of eggs get a new color, and about 1 in 60 a shiny one
+  const pa = palOf(ka ? { ...ka, genes: a } : { genes: a }), pb = palOf(kb ? { ...kb, genes: b } : { genes: b });
+  g.pal = [pa[(Math.random() * 2) | 0], pb[(Math.random() * 2) | 0]];
+  const r = Math.random();
+  if (r < 0.016) { g.pal[(Math.random() * 2) | 0] = pick(SHINY_COLORS); muts.push('Shiny color'); }
+  else if (r < 0.056) { g.pal[(Math.random() * 2) | 0] = pick(NORMAL_COLORS); muts.push('Color'); }
   return { g, muts };
 }
 /** Expressed traits and how grown each is (0..1.3) at a level. */
@@ -417,7 +428,7 @@ export class Game {
       } else this.log(`You paid ${STUD_FEE} coins to breed with the wild champion ${m.name}.`);
     }
     const ancestor = S.graves.find((g: any) => g.line === p.line && g.cause !== 'ran away');
-    const cx = cross(p.genes, m.genes || genome(m.sp));
+    const cx = cross(p.genes, m.genes || genome(m.sp), p, m);
     if (cx.muts.length) this.log(`A mutation! The egg's ${cx.muts.join(' and ').toLowerCase()} gene changed.`);
     const egg = { id: uuid(), head: headStart(p, m), genes: cx.g, sp: Math.random() < 0.5 ? p.sp : m.sp, parents: [p.name, m.name], parentIds: [p.id, m.id], bold: (p.bold + m.bold) / 2 + rnd(-8, 8), play: (p.play + m.play) / 2 + rnd(-8, 8), power: Math.floor((p.power + m.power) / 4), line: p.line, gen: (p.gen || 1) + 1, hatchIn: 2160, total: 2160, ancestor: ancestor ? ancestor.name : null };
     S.eggs.push(egg);
@@ -615,7 +626,7 @@ export class Game {
       txt = `${p.name} wins!`;
       if (B.blood && B.oppDied) {
         S.trophies = [{ name: o.name, sp: o.sp, lvl: o.lvl, keeper: B.keeper?.name || 'A keeper', t: this.now }, ...(S.trophies || [])].slice(0, 50);
-        const cx = cross(p.genes, o.genes || genome(o.sp));
+        const cx = cross(p.genes, o.genes || genome(o.sp), p, o);
         S.eggs.push({ id: uuid(), head: headStart(p, o), genes: cx.g, sp: Math.random() < 0.5 ? p.sp : o.sp, parents: [p.name, o.name], parentIds: [p.id, null], bold: (p.bold + (o.bold ?? 50)) / 2 + rnd(-8, 8), play: (p.play ?? 50) + rnd(-8, 8), power: Math.floor((p.power + (o.power || 0)) / 4), line: p.line, gen: (p.gen || 1) + 1, hatchIn: 2160, total: 2160, ancestor: null, bloodline: o.name });
         this.mem(p, `Defeated ${vs} in the weekend tournament. ${o.name} fell.`);
         this.log(`${o.name} fell. You earned a trophy and a bloodline egg carrying ${o.name}'s line. It hatches in about 36 hours.`);

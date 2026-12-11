@@ -3,7 +3,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { SP, EL, ROLE, REG, POW, ELD, FOODS, QDEF, CGOAL, CMIL, SHOP, GENES, UNL, GLABEL, BEATS, BREED_LVL, SPAR_CAP, MAX_LVL, STUD_FEE, STUD_REWARD, FREE_CHAT_PER_DAY, need, powKey } from '../game/data';
 import { Game, TRAIN_FAIL_EN, FIRST_STEPS, FIRST_GIFT, inDen, HEARTS, heartsOf, nextHeartAt, RATION_MS, RATION_TO, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
-import { petSvg, eggSvg, backdrop, stagePhoto, stateFilter, fightPhoto, kinoMedia, kinoStill, MEDIA_V, upgrade3D, grab3D, reuse3D } from './art';
+import { kinoColor, COLORS } from '../game/color';
+import { petSvg, eggSvg, backdrop, stagePhoto, stateFilter, fightPhoto, kinoMedia, kinoStill, MEDIA_V, tintAttr, upgrade3D, grab3D, reuse3D } from './art';
 import { closeupRibbons, rackSvg, fightRibbons, badgeShelf, announceHonors } from './honors';
 import { audio } from './audio';
 import { ic, iconize } from './icons';
@@ -666,8 +667,8 @@ function renderKinoBar() {
   if (key === barKey) return; barKey = key;
   const flag = x => x.status !== 'alive' ? 'away' : needsOf(x).length ? 'need' : x.rest > 0 ? 'rest' : x.wounds ? 'hurt' : '';
   const face = ({ x, i }) => i < 0
-    ? `<span class="kb on" aria-current="true"><span class="kb-pic"><img src="${kinoStill(x)}" alt=""></span><b>${esc(x.name)}</b></span>`
-    : `<button class="kb ${flag(x)}" data-switch="${i}" data-stay="1" ${busy ? 'disabled' : ''} aria-label="Swap to ${esc(x.name)}, level ${x.lvl}${needsOf(x).length ? ', ' + needsOf(x).join(', ') : ''}"><span class="kb-pic"><img src="${kinoStill(x)}" alt=""></span><b>${esc(x.name)}</b></button>`;
+    ? `<span class="kb on" aria-current="true"><span class="kb-pic"><img src="${kinoStill(x)}"${tintAttr(x)} alt=""></span><b>${esc(x.name)}</b></span>`
+    : `<button class="kb ${flag(x)}" data-switch="${i}" data-stay="1" ${busy ? 'disabled' : ''} aria-label="Swap to ${esc(x.name)}, level ${x.lvl}${needsOf(x).length ? ', ' + needsOf(x).join(', ') : ''}"><span class="kb-pic"><img src="${kinoStill(x)}"${tintAttr(x)} alt=""></span><b>${esc(x.name)}</b></button>`;
   const eggs = S.eggs.map(e => `<button class="kb egg${e.hatchIn <= 0 ? ' ready' : ''}" data-tab="kinos" data-to="nursery" aria-label="${e.hatchIn <= 0 ? 'Egg ready to hatch' : 'Egg'}"><span class="kb-pic">${ic('egg')}</span><b>${e.hatchIn <= 0 ? 'Hatch!' : Math.ceil(e.hatchIn / 60) + 'h'}</b></button>`).join('');
   const slotsHtml = Array.from({ length: Math.max(0, open - S.eggs.length) }, () => `<button class="kb slot" data-tab="kinos" data-to="nursery" aria-label="Open Kino slot"><span class="kb-pic">${ic('plus')}</span><b>Open</b></button>`).join('');
   el.innerHTML = `<div class="kb-row">${kids.map(face).join('')}${eggs}${slotsHtml}</div>`;
@@ -678,7 +679,7 @@ function renderSide() {
   $('tools').hidden = !CFG.testTools;
   const st = x => x.status === 'alive' ? (x.rest > 0 ? 'resting' : x.wounds ? x.wounds + ' wound' + (x.wounds > 1 ? 's' : '') : 'well') : x.status === 'gone' ? 'ran away' : x.status;
   const busy = !!(b && !b.over), family = [...(p ? [{ x: p, i: null }] : []), ...S.roster.map((x, i) => ({ x, i }))].sort((u, v) => (u.x.born || 0) - (v.x.born || 0));
-  const card = (x, i) => `<li class="kcard${i == null ? ' on' : ''}${x.status !== 'alive' ? ' away' : ''}${needsOf(x).length ? ' need' : ''}">${i == null ? '' : `<button class="kcard-hit" data-switch="${i}" ${busy ? 'disabled' : ''} aria-label="Care for ${esc(x.name)}"></button>`}<span class="kcard-pic"><img src="${kinoStill(x)}" alt="" loading="lazy"></span><span class="kcard-txt"><b>${esc(x.name)}</b><small>Lv ${x.lvl} · ${EL[x.sp]} · ${needsOf(x).length ? `<em class="kneed">${needsOf(x).join(', ')}</em>` : esc(st(x))}</small></span>${i == null ? `<em class="kcard-tag">${ic('check')} Active</em>` : `<em class="kcard-tag alt">${ic('swap')} Care for</em>`}</li>`;
+  const card = (x, i) => `<li class="kcard${i == null ? ' on' : ''}${x.status !== 'alive' ? ' away' : ''}${needsOf(x).length ? ' need' : ''}">${i == null ? '' : `<button class="kcard-hit" data-switch="${i}" ${busy ? 'disabled' : ''} aria-label="Care for ${esc(x.name)}"></button>`}<span class="kcard-pic"><img src="${kinoStill(x)}"${tintAttr(x)} alt="" loading="lazy"></span><span class="kcard-txt"><b>${esc(x.name)}</b><small>Lv ${x.lvl} · ${EL[x.sp]} · ${needsOf(x).length ? `<em class="kneed">${needsOf(x).join(', ')}</em>` : esc(st(x))}</small></span>${i == null ? `<em class="kcard-tag">${ic('check')} Active</em>` : `<em class="kcard-tag alt">${ic('swap')} Care for</em>`}</li>`;
   const open = Math.max(0, slots(S) - living(S).length), nextAt = [10, 25, 50].find(l => l > plevel(S));
   $('roster').innerHTML = `<h2>Your Kinos <span class="kcount">${living(S).length} / ${slots(S)}</span></h2><p class="note">${living(S).length > 1 ? `You're raising ${living(S).length} Kinos. The active one is the one you feed, train, talk to and fight with. Tap another to swap, from here or the row at the top of the screen.` : 'The active Kino is the one you feed, train, talk to and fight with. Hatch eggs to raise more and swap between them.'}</p><ul class="kcards">${family.map(({ x, i }) => card(x, i)).join('')}${Array.from({ length: open }, () => `<li class="kcard slot"><button class="kcard-hit" data-tab="kinos" data-to="nursery" aria-label="Open slot: get an egg"></button><span class="kcard-pic">${ic('plus')}</span><span class="kcard-txt"><b>Open slot</b><small>Hatch an egg to fill it</small></span></li>`).join('')}${nextAt ? `<li class="kcard slot locked"><span class="kcard-pic">${ic('lock')}</span><span class="kcard-txt"><b>Slot ${slots(S) + 1}</b><small>Opens at player level ${nextAt}</small></span></li>` : ''}</ul><p class="note">You level up by caring and battling. You're player level ${plevel(S)}.</p>`;
   $('supplies').innerHTML = `<h2>Supplies</h2><p class="note">${FOODS.map(f => f + ' ' + (S.inv[f] || 0)).join(' · ')} · Water ${S.inv.Water || 0}</p><p class="note">Forage for more, claim daily supplies, or buy them in the shop.</p><div class="actions"><button class="btn" data-act="daily" ${S.claimed === today() ? 'disabled' : ''}>${S.claimed === today() ? 'Daily supplies claimed' : 'Claim daily supplies'}</button></div>`;
@@ -794,6 +795,9 @@ function openCloseup() {
   const p = S.pet; if (!p || p.status !== 'alive' || FIGHT) return;
   const ex = expr(p.genes, p.lvl), st = gst(p);
   const traits = Object.keys(GENES).map(g => ex[g] !== 'none' && ex[g] !== 'plain' ? `${GLABEL[g]}: ${ex[g]}${ex[g + 'Z'] === 0 ? ' (not grown yet)' : ex[g + 'Z'] < 1 ? ` (${Math.round(ex[g + 'Z'] * 100)}% grown)` : ''}` : '').filter(Boolean);
+  // color genes: the color it shows, and a hidden one it can pass to its eggs
+  const col = kinoColor(p), hid = col.alleles.find(a => a !== col.color);
+  traits.unshift(`Color: ${col.shiny ? 'Shiny ' : ''}${col.name}${hid ? ` (carries ${COLORS[hid].shiny ? 'shiny ' : ''}${COLORS[hid].n})` : ''}`);
   const d = document.createElement('div'); d.className = 'closeup'; d.id = 'closeup'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', `${p.name} up close`);
   d.innerHTML = `<button class="cu-x" data-ui="closeup-x" aria-label="Close">✕</button><div class="cu-pet">${kinoMedia(p, { alt: esc(p.name), style: stateFilter(st) ? `filter:${stateFilter(st)}` : '' })}</div><div class="cu-card"><div class="cu-head"><h2>${esc(p.name)}</h2><button class="btn" data-ui="snap">📸 Save photo</button></div><p class="note">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · Gen ${p.gen || 1} of the ${esc(p.line || p.name)} line${p.wounds ? ` · ${p.wounds} wound${p.wounds > 1 ? 's' : ''}` : ''}${p.champion ? ' · Champion' : ''}</p><p class="note">Record ${p.wins}–${p.losses}. ${traits.length ? traits.join(' · ') : 'No visible traits yet. They grow in as it levels up.'}</p><h3 class="cu-rib">Ribbons</h3>${closeupRibbons(p)}</div>`; upgrade3D(d);
   document.body.appendChild(d);
@@ -880,7 +884,7 @@ function pingFriends() {
 }
 const ago = t => { const m = (Date.now() - t) / 6e4; return m < 60 ? Math.max(1, Math.round(m)) + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago'; };
 function friendKino(k) {
-  return `<li class="fr-kino"><img src="${kinoStill(k)}" alt="" loading="lazy"><span><b>${esc(k.name)}</b><small>${esc(speciesName(k))} · Lv ${k.lvl}</small><small>${k.wins || 0}–${k.losses || 0}${k.gen > 1 ? ` · gen ${k.gen}` : ''}</small></span></li>`;
+  return `<li class="fr-kino"><img src="${kinoStill(k)}"${tintAttr(k)} alt="" loading="lazy"><span><b>${esc(k.name)}</b><small>${esc(speciesName(k))} · Lv ${k.lvl}</small><small>${k.wins || 0}–${k.losses || 0}${k.gen > 1 ? ` · gen ${k.gen}` : ''}</small></span></li>`;
 }
 function renderFriends() {
   const el = $('friends'); if (!el || !S) return;

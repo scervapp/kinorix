@@ -4,6 +4,7 @@
 // and they replace the vector body layer while the gene and state layers keep drawing on top.
 import { SP } from '../game/data';
 import { expr, eggPct } from '../game/engine';
+import { kinoColor } from '../game/color';
 import MODELS3D_LIST from './public/art/kino3d/index.json';
 
 /** Realistic Kino art from Google Flow: one transparent WebP per kind and age (0 hatchling, 1 young, 2 elder),
@@ -40,6 +41,10 @@ export function formKey(k) {
   return `${k.sp}-${k.branch}-${band}`;
 }
 /** Still image for a Kino: the new form still when there is one, else the interim stage photo. */
+/** The CSS filter that a Kino's color genes put on its art ('' when its color is natural and plain). */
+export function tintOf(k) { if (!k) return ''; try { return (k.tint || kinoColor(k)).filter || ''; } catch { return ''; } }
+/** style="filter:…" for a still picture of a Kino, so portraits match its clip. */
+export function tintAttr(k) { const t = tintOf(k); return t ? ` style="filter:${t}"` : ''; }
 export function kinoStill(k) { const f = formKey(k); return FORMS.has(f) ? `/art/kino2/${f}.webp` : stagePhoto(k.sp, k.stage); }
 /** Animated 3D models (Meshy), /art/kino3d/<form>.glb. Value is the rig type, which picks the shared clip library.
  *  Forms not listed keep their still. Filled from art/kino3d/index.json at build time (see MODELS3D_LIST). */
@@ -83,6 +88,9 @@ export function hasClip(k, clip) { return FORMS.has(formKey(k)) && (CLIPS[formKe
 /** Markup for a Kino on screen: a muted looping video when the form has the clip, else the still.
  *  `fallback` is the interim art used when the form has no new still yet. */
 export function kinoMedia(k, { cls = '', style = '', alt = '', clip = 'idle', fallback = '', k3d = null } = {}) {
+  // genes color every Kino: its own tint on top of the shared clip; a knocked-out Kino goes grey instead
+  const tint = /\bdown\b/.test(cls) ? '' : tintOf(k);
+  if (tint) style = /(^|;)\s*filter:/.test(style) ? style.replace(/((?:^|;)\s*filter:)([^;]*)/, `$1$2 ${tint}`) : `${style ? style + ';' : ''}filter:${tint}`;
   const f = formKey(k), a = `${cls || FORMS.has(f) ? ` class="${[cls, FORMS.has(f) ? 'k2' : ''].filter(Boolean).join(' ')}"` : ''}${style ? ` style="${style}"` : ''}`;
   if (!FORMS.has(f)) return `<img${a} src="${fallback || stagePhoto(k.sp, k.stage)}" alt="${alt}">`;
   const still = `/art/kino2/${f}.webp`, c = CLIPS[f] || [], down = /\bdown\b/.test(cls);
