@@ -390,7 +390,7 @@ export const audio = {
     if (!ready()) return;
     const p = S && S.pet, v = m => p && setTimeout(() => voice(p.sp, p.stage, m), 380);
     const map = { need: () => v('sad'), feed: () => { SFX.feed(); v(p && p.mood < 30 ? 'sad' : 'happy'); }, water: SFX.water, play: () => { SFX.play(); v('happy'); }, clean: () => { SFX.clean(); v('chat'); }, train: () => { SFX.train(); v('grr'); }, forage: SFX.forage, search: SFX.forage, buy: SFX.buy, claimQ: SFX.coin, claimC: SFX.coin, wake: () => { SFX.levelup(); v('chat'); }, hatch: () => { SFX.hatch(); setTimeout(() => p && voice(p.sp, 0, 'happy'), 1300); }, hatchEgg: () => { SFX.hatch(); setTimeout(() => p && voice(p.sp, 0, 'happy'), 1300); }, breed: () => { SFX.heal(); v('happy'); }, warm: SFX.heal, switch: () => v('chat'), comeback: SFX.levelup };
-    (map[k] || SFX.tap)();
+    map[k]?.(); // plain taps already clicked on pointerdown (press.ts)
   },
   // Fight updates from setFight(): start, each revealed turn, and the result.
   fight(v, revealIn = 0, cloud = 0) {
@@ -413,6 +413,8 @@ export const audio = {
     buzz([20, 60, 20, 60, 80]);
   },
   keeper(kind) { if (!ready()) return; SFX.levelup(); if (kind === 'rank') { setTimeout(() => SFX.buy(), 500); buzz([40, 60, 40, 60, 120]); } },
+  press() { if (ready()) SFX.tap(); },
+  hapticsOn: () => PREFS.on && PREFS.buzz,
   lock() { if (ready()) SFX.lock(); },
   error() { if (ready()) SFX.error(); },
   // Last five seconds of a move timer.
