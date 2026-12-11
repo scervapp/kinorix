@@ -42,6 +42,7 @@ export function init({ sound = () => {}, hapticsOn = () => true } = {}) {
     if (e.button > 0) return;
     const t = e.target.closest?.(SEL); if (!t || t.disabled || t.getAttribute('aria-disabled') === 'true') return;
     if (t.closest('#kx-haptic') || t.htmlFor === 'kx-haptic') return;
+    if (t.closest('.dr-arena')) return; // training mini games give their own hit feedback
     clear(); last = t; t.classList.add('pressed');
     const r = document.createElement('i'); r.className = 'tapring'; r.style.left = e.clientX + 'px'; r.style.top = e.clientY + 'px'; document.body.appendChild(r); setTimeout(() => r.remove(), 420);
     sound(); haptic(hapticsOn());

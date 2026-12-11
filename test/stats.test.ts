@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gainStat, budget, total, statMult, blockSoak, headStart, genStats } from '../src/game/stats.js';
 import { makeFighter, resolveTurn } from '../src/game/fight.js';
-import { Game, freshState } from '../src/game/engine.js';
+import { Game, freshState, xpTotal, TRAIN_XP, TRAIN_FAIL_EN } from '../src/game/engine.js';
 
 test('stat budget: 3 points per level, gains stop when full', () => {
   const p: any = { lvl: 2 };
@@ -39,4 +39,18 @@ test('stats grow by doing: drills, play, fights; bloodline head start', () => {
   assert.deepEqual(headStart({ st: { off: 80 } }, { st: { def: 40 } }), { k: 'off', n: 8 });
   assert.equal(headStart({ st: { off: 5 } }, null), null, 'tiny stats pass nothing on');
   const st = genStats(20); const t = st.off + st.def + st.agi + st.foc; assert.ok(t >= 36 && t <= 48);
+});
+
+test('training mini game: you have to pass to grow; perfect pays more', () => {
+  const T0 = Date.UTC(2026, 11, 8, 15), S = freshState(T0);
+  const g = (k: string, a: any = {}) => new Game(S, { now: T0, testTools: true }).act(k, a);
+  g('hatch', { sp: 'ember', name: 'Sparky' }); S.pet.lvl = 5; S.pet.energy = 100;
+  const xp0 = xpTotal(S.pet);
+  g('train', { drill: 'off', stars: 0 });
+  assert.equal(S.pet.st?.off || 0, 0, 'a failed drill grows no stat');
+  assert.equal(S.pet.energy, 100 - TRAIN_FAIL_EN, 'a fail costs only a little energy');
+  assert.equal(xpTotal(S.pet) - xp0, TRAIN_XP[0]);
+  g('train', { drill: 'off', stars: 1 }); assert.equal(S.pet.st.off, 1);
+  g('train', { drill: 'off', stars: 3 }); assert.equal(S.pet.st.off, 3, 'three stars give +2');
+  g('train', { drill: 'off', stars: 99 }); assert.equal(S.pet.st.off, 5, 'stars are capped at 3');
 });

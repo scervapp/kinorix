@@ -2,7 +2,7 @@
 // Kinorix web client. It shows state and sends intents; the server decides every outcome.
 import { createClient } from '@supabase/supabase-js';
 import { SP, EL, ROLE, REG, POW, ELD, FOODS, QDEF, CGOAL, CMIL, SHOP, GENES, UNL, GLABEL, BEATS, BREED_LVL, SPAR_CAP, MAX_LVL, STUD_FEE, STUD_REWARD, FREE_CHAT_PER_DAY, need, powKey } from '../game/data';
-import { Game, FIRST_STEPS, FIRST_GIFT, inDen, HEARTS, heartsOf, nextHeartAt, RATION_MS, RATION_TO, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
+import { Game, TRAIN_FAIL_EN, FIRST_STEPS, FIRST_GIFT, inDen, HEARTS, heartsOf, nextHeartAt, RATION_MS, RATION_TO, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
 import { petSvg, eggSvg, backdrop, stagePhoto, stateFilter, fightPhoto, kinoMedia, kinoStill, MEDIA_V, upgrade3D, grab3D, reuse3D } from './art';
 import { closeupRibbons, rackSvg, fightRibbons, badgeShelf, announceHonors } from './honors';
 import { audio } from './audio';
@@ -12,6 +12,7 @@ import { bubbleHtml } from './bubble';
 import * as keeper from './keeper';
 import { BEATS as MOVE_BEATS, COMBOS, TELL_TEXT, TELL_MOVES } from '../game/fight';
 import * as press from './press';
+import * as drills from './drills';
 import { STATS, STAT_NAME, STAT_ICON, STAT_DESC, statsOf, budget, total, shown, statMult } from '../game/stats';
 
 const $ = id => document.getElementById(id);
@@ -475,7 +476,7 @@ function renderBelow() {
   if (mode === 'hatch') { if (fresh) el.innerHTML = `<div class="hatch"><div class="picks">${Object.keys(SP).map(k => `<button class="pick" data-pick="${k}" aria-pressed="${k === pickSp}"><svg viewBox="0 10 200 185">${petSvg(k, 0, null, { mood: 70, energy: 80, clean: 100, health: 100 })}</svg><b>${SP[k].n}</b><small>${EL[k]} · ${ROLE[k].n} · ${POW[k + ':base'][0]}</small><small>${SP[k].blurb}</small></button>`).join('')}</div><div class="row"><input id="petname" maxlength="20" placeholder="Name your Kino" aria-label="Kino name"><button class="btn" data-act="hatch">Hatch</button></div></div>`; return; }
   if (mode === 'cracking') { if (fresh) el.innerHTML = `<div class="confirm crackhint"><h3>Your egg is hatching</h3><p>Tap the egg to help it crack open.</p></div>`; return; }
   if (!fresh && mode !== 'alive') return;
-  if (TRAIN && !b && p.status === 'alive') { const st = statsOf(p), full = total(p) >= budget(p); el.innerHTML = `<div class="confirm"><h3>How should ${esc(p.name)} train?</h3><p>Each drill costs 25 energy and builds one stat. Stat points: ${shown(total(p))} of ${budget(p)} (3 more every level)${full ? '. <b>Full: level up to grow more.</b>' : '.'}</p><div class="actions">${[['off', 'Strike drill'], ['def', 'Guard drill'], ['agi', 'Agility run']].map(([k, n]) => `<button class="btn" data-drill="${k}" ${p.energy >= 25 ? '' : 'disabled'} title="${esc(STAT_DESC[k])}">${STAT_ICON[k]} ${n} (${STAT_NAME[k]} ${shown(st[k])})</button>`).join('')}<button class="btn alt" data-ui="back">Back</button></div><p class="note">✨ Focus grows from playing, favorite foods and talking with ${esc(p.name)}. Fights grow stats too: clean hits build Offense, blocks build Defense, dodges build Agility.</p></div>`; return; }
+  if (TRAIN && !b && p.status === 'alive') { const st = statsOf(p), full = total(p) >= budget(p), ok = p.energy >= 25; el.innerHTML = `<div class="confirm trainpick"><h3>Train ${esc(p.name)}</h3><p>Pick a mini game. Pass it to grow a stat, get 3 stars for double. Costs 25 energy (only ${TRAIN_FAIL_EN} if you miss). Stat points ${shown(total(p))} of ${budget(p)}${full ? '. <b>Full: level up to grow more.</b>' : '.'}</p><div class="drills">${(['off', 'def', 'agi']).map(k => { const I = drills.DRILL_INFO[k]; return `<button class="drillcard" data-drill="${k}" ${ok ? '' : 'disabled'}>${ic(I.icon)}<b>${I.name}</b><small>${I.how}</small><span class="dstat">${STAT_NAME[k]} ${shown(st[k])}</span></button>`; }).join('')}</div>${ok ? '' : `<p class="note"><b>${esc(p.name)} needs 25 energy.</b> Let it rest or give it an energy drink.</p>`}<div class="actions"><button class="btn alt" data-ui="back">Back</button></div><p class="note">Focus grows from playing, favorite foods and talking with ${esc(p.name)}. Fights grow stats too: clean hits build Offense, blocks build Defense, dodges build Agility.</p></div>`; return; }
   if (FOOD && !b && p.status === 'alive') { const k = p.known || {}; el.innerHTML = `<div class="confirm"><h3>What should ${esc(p.name)} eat?</h3><p>Every Kino has a favorite and a food it hates. Find out by watching how it reacts.</p><div class="actions">${FOODS.map(f => `<button class="btn" data-food="${f}" ${S.inv[f] > 0 ? '' : 'disabled'}>${f} (${S.inv[f] || 0})${k.fav && f === p.fav ? ' (loves)' : k.hate && f === p.hate ? ' (hates)' : ''}</button>`).join('')}<button class="btn alt" data-ui="back">Back</button></div></div>`; return; }
   if (REGPICK && !b && p.status === 'alive') { el.innerHTML = `<div class="confirm"><h3>Where should ${esc(p.name)} forage?</h3><p>Costs 15 energy. Kinos find more and fight 15% harder on their home ground. Wild Kinos may jump out. Everything you find also fills the community pantry.</p><div class="mates">${Object.entries(REG).map(([k, R]) => { const lock = plevel(S) < R.lvl, home = R.home === p.sp; return `<div class="mate"><div><b>${R.n}</b> · home of ${EL[R.home]} pets${home ? ' · <b>home ground</b>' : ''}<br><small>${R.d} Wild fight chance ${Math.round(R.risk * 100)}%.${lock ? ` Opens at keeper level ${R.lvl}.` : ''}</small></div><button class="btn" data-region="${k}" ${lock || p.energy < 15 ? 'disabled' : ''}>${lock ? 'Locked' : 'Go'}</button></div>`; }).join('')}</div><div class="actions"><button class="btn alt" data-ui="back">Back</button></div></div>`; return; }
   if (QUEUE && !b) { const sec = Math.floor(QUEUE.since / 1000) + Math.floor((Date.now() - FT.lastPoll) / 1000); el.innerHTML = `<div class="confirm"><h3>Looking for an opponent…</h3><p>Matching ${esc(p.name)} with a keeper near level ${p.lvl}. ${sec}s</p><div class="actions"><button class="btn alt" data-fight="cancel">Cancel</button></div></div>`; return; }
@@ -960,7 +961,14 @@ document.addEventListener('click', async e => {
   }
   if (d.region) { resetUi(); return act('forage', { region: d.region }); }
   if (d.food) { resetUi(); squashHome(); return act('feed', { food: d.food }); }
-  if (d.drill) { resetUi(); return act('train', { drill: d.drill }); }
+  if (d.drill) {
+    if (drills.running() || busy) return;
+    const p = S.pet; if (!p || p.energy < 25) return;
+    const stars = await drills.play(d.drill, p);
+    if (stars == null) return; // backed out during the countdown: nothing spent
+    await act('train', { drill: d.drill, stars });
+    TRAIN = !!S.pet && S.pet.status === 'alive'; return renderBelow(); // keep the drill menu up so "again" is one tap
+  }
   if (d.move) return lockMove(d.move);
   if (d.fight) { resetUi(); sceneKey = ''; return fightPost(d.fight); }
   if (d.board) { BTAB = d.board; localStorage.setItem('kinorix-board', BTAB); renderBoards(); return; }
