@@ -359,7 +359,7 @@ details.fread[open] summary{white-space:normal}
   <b class="brand"><svg class="mark" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2l9 5v12l-9 5-9-5V7z"/><path d="M9.5 8v10M9.5 13.5l6-5.5M11.5 12l5 6"/></svg><span>Kinorix</span></b>
   <span class="hudchips">
     <button class="hchip" id="hudTour" data-tab="fight" hidden></button>
-    <span class="hchip" title="Player level">Lv <b id="hudLvl">1</b></span>
+    <button class="hchip kchip" id="hudKeeper" title="Keeper Path" aria-label="Keeper Path"><span id="hudLvl" hidden>1</span></button>
     <span class="hchip coin" title="Coins"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 9.5h4.5a1.75 1.75 0 010 3.5h-3a1.75 1.75 0 000 3.5H15"/></svg><b id="hudCoins">0</b></span>
   </span>
 </header>
@@ -399,6 +399,7 @@ details.fread[open] summary{white-space:normal}
     </section>
   </section>
   <section class="view" data-view="more">
+    <section class="panel" id="keeperP"></section>
     <section class="panel" id="friends"></section>
     <section class="panel">
       <h2>Community</h2>
@@ -418,7 +419,7 @@ details.fread[open] summary{white-space:normal}
       <div id="soundSettings"></div>
       <div class="toggles">
         <button class="chip" id="installBtn" hidden>Add to home screen</button>
-        <span id="tools" class="toggles" hidden><label class="chip" for="fast"><input type="checkbox" id="fast"> Test speed: 1 minute = 1 hour</label><button class="chip" data-act="tlvl">Test: +5 Kino levels</button><button class="chip" data-act="tpl">Test: +10 player levels</button><button class="chip" data-act="tcoin">Test: +200 coins</button></span>
+        <span id="tools" class="toggles" hidden><label class="chip" for="fast"><input type="checkbox" id="fast"> Test speed: 1 minute = 1 hour</label><button class="chip" data-act="tlvl">Test: +5 Kino levels</button><button class="chip" data-act="tpl">Test: +10 keeper levels</button><button class="chip" data-act="tcoin">Test: +200 coins</button></span>
       </div>
       <p class="note"><a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a></p>
       <button class="btn alt" id="signout">Sign out</button>

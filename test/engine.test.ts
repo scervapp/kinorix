@@ -117,7 +117,7 @@ test('breeding with a real player sends them a stud fee and makes an egg', () =>
   play(S, 'hatch', { sp: 'air', name: 'Zip' });
   for (let i = 0; i < 4; i++) play(S, 'tlvl');
   assert.ok(S.pet.lvl >= 20);
-  S.pet.rest = 0; S.coins = 500;
+  S.pet.rest = 0; S.coins = 500; S.pxp = 0; // no keeper level-up (and its coin reward) during the breed
   const stud = { id: 'p-other', name: 'Champ', sp: 'ember', lvl: 22, stage: 1, branch: 'fierce', power: 12, genes: S.pet.genes, bold: 50, play: 50, ownerId: 'user-2', owner: 'Bob' };
   play(S, 'breedopen', {}, T0, { studs: [stud] });
   const i = S.offers.list.findIndex((o: any) => o.id === 'p-other');

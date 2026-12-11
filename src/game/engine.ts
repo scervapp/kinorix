@@ -12,6 +12,8 @@ import { makeFighter, resolveTurn, aiPick, blocked, TURN_MS, GRACE_MS, REVEAL_MS
 import { thinkMs, type Keeper } from './keepers.js';
 import { gainStat, genStats, headStart, STAT_NAME, type StatKey } from './stats.js';
 import { topRibbons, fakeRibbons } from './honors.js';
+import { keeperLevel, levelReward, rankOf, isRankUp, unlocksAt } from './path.js';
+import { seasonState, seasonAt, tierOf, tierRewards, rewardText, SEASON_TIERS, PREMIUM_COST, type Reward } from './season.js';
 
 export type State = any;
 /** Spars and wild fights: at most this many turns, damage times CASUAL_DM, rival answers in about a second. */
@@ -186,9 +188,60 @@ export class Game {
   slots() { return slots(this.S); }
 
   gainP(n: number) {
-    const before = this.plevel(), bs = this.slots();
-    this.S.pxp = (this.S.pxp || 0) + n;
-    if (this.plevel() > before) { this.log(`You reached player level ${this.plevel()}.`); if (this.slots() > bs) this.log(`New Kino slot unlocked: ${this.slots()} slots.`); }
+    const S = this.S, before = keeperLevel(S.pxp), bs = this.slots();
+    S.pxp = (S.pxp || 0) + n;
+    const ss = seasonState(S, this.now), t0 = tierOf(ss.pts); ss.pts += n;
+    if (tierOf(ss.pts) > t0) this.ev('season_tier', null, { tier: tierOf(ss.pts) });
+    const after = keeperLevel(S.pxp);
+    for (let l = before + 1; l <= after; l++) {
+      // Every keeper level pays out, so a level-up is a reward and not just a number.
+      const rw = levelReward(l);
+      S.coins += rw.coins; if (rw.food) { for (const f of FOODS) S.inv[f] += rw.food; S.inv.Water += rw.water; }
+      this.log(isRankUp(l) ? `You are now a ${rankOf(l).name} (keeper level ${l}). +${rw.coins} coins.` : `You reached keeper level ${l}. +${rw.coins} coins.`);
+      this.ev('keeper_level', null, { lvl: l, rank: isRankUp(l) ? rankOf(l).name : null, unlocks: unlocksAt(l).map(u => u.text) });
+    }
+    if (this.slots() > bs) this.log(`New Kino slot unlocked: ${this.slots()} slots.`);
+  }
+
+  /* ---- season track ---- */
+  /** Hand out one season reward. Returns false (and says why) when it can't be given right now. */
+  giveReward(r: Reward): boolean {
+    const S = this.S, p = S.pet, alive = p && p.status === 'alive';
+    switch (r.k) {
+      case 'coins': S.coins += r.n; break;
+      case 'supplies': for (const f of FOODS) S.inv[f] += r.n; S.inv.Water += r.n + 1; break;
+      case 'boost': if (!alive) { this.say('Choose a living Kino first.'); return false; } p.boost = (p.boost || 0) + r.n; break;
+      case 'drink': if (!alive) { this.say('Choose a living Kino first.'); return false; } p.energy = 100; break;
+      case 'title': S.titles = S.titles || []; if (!S.titles.includes(r.t)) S.titles.push(r.t); if (!S.title) S.title = r.t; break;
+      case 'frame': S.frames = S.frames || []; if (!S.frames.includes(r.f)) S.frames.push(r.f); S.frame = r.f; break;
+    }
+    return true;
+  }
+  seasonClaim(track: string, tier: number) {
+    const S = this.S, ss = seasonState(S, this.now), s = seasonAt(this.now);
+    const tiers = tier === 0 ? Array.from({ length: tierOf(ss.pts) }, (_, i) => i + 1) : [tier];
+    const tracks = track === 'all' ? ['free', 'prem'] : [track];
+    const got: string[] = [];
+    for (const t of tiers) for (const tr of tracks) {
+      if (tr !== 'free' && tr !== 'prem') continue;
+      if (!(t >= 1 && t <= SEASON_TIERS) || t > tierOf(ss.pts)) continue;
+      const list: number[] = tr === 'free' ? ss.fc : ss.pc;
+      if (list.includes(t) || (tr === 'prem' && !ss.prem)) continue;
+      const r = tierRewards(t, s)[tr];
+      if (!this.giveReward(r)) continue;
+      list.push(t); got.push(rewardText(r));
+    }
+    if (!got.length) return;
+    this.log(`Season rewards: ${got.join(', ')}.`); this.say(got.length > 1 ? `Claimed ${got.length} season rewards!` : `Season reward: ${got[0]}!`);
+    this.ev('season_claim', null, { n: got.length });
+  }
+  seasonBuy() {
+    const S = this.S, ss = seasonState(S, this.now);
+    if (ss.prem) return;
+    if (S.coins < PREMIUM_COST) return this.say(`The premium track costs ${PREMIUM_COST} coins.`);
+    S.coins -= PREMIUM_COST; ss.prem = true;
+    this.log(`You unlocked the premium track for the ${seasonAt(this.now).name}.`); this.say('Premium track unlocked!');
+    this.ev('purchase', null, { item: 'season', cost: PREMIUM_COST, currency: 'coins', season: ss.id });
   }
   prefs(p: Pet) { if (!p.fav) { const f = [...FOODS].sort(() => Math.random() - 0.5); p.fav = f[0]; p.hate = f[1]; p.known = {}; } p.known = p.known || {}; }
 
@@ -406,7 +459,7 @@ export class Game {
     const S = this.S, p = S.pet, R = REG[r];
     if (!p || p.status !== 'alive' || !R) return;
     if (p.koUntil > this.now) return this.say(`${p.name} is knocked out and sleeping it off.`);
-    if (this.plevel() < R.lvl) return this.say(`${R.n} opens at player level ${R.lvl}.`);
+    if (this.plevel() < R.lvl) return this.say(`${R.n} opens at keeper level ${R.lvl}.`);
     if (p.rest > 0) return this.say(`${p.name} is resting.`);
     if (p.energy < 15) return this.say(`${p.name} is too tired to forage.`);
     p.energy -= 15; this.prog('forage'); this.gainP(2); S.region = r;
@@ -707,7 +760,7 @@ export class Game {
   /* ---- the action dispatcher (the only way the client changes state) ---- */
   act(k: string, a: any = {}): void {
     const S = this.S;
-    this.advance(); this.catchUp();
+    this.advance(); this.catchUp(); seasonState(S, this.now);
     const p = S.pet;
     const inFight = S.battle && !S.battle.over;
     if (S.battle && S.battle.over && !['move'].includes(k)) S.battle = null;
@@ -785,6 +838,9 @@ export class Game {
       case 'hatchEgg': return void this.hatchEgg(+a.i, a.name);
       case 'claimQ': return void this.claimQ(+a.i);
       case 'claimC': return void this.claimC(+a.i);
+      case 'seasonClaim': return void this.seasonClaim(String(a.track), +a.tier || 0);
+      case 'seasonBuy': return void this.seasonBuy();
+      case 'title': { if (a.t === '' || (S.titles || []).includes(a.t) || a.t === rankOf(keeperLevel(S.pxp)).name) S.title = a.t === rankOf(keeperLevel(S.pxp)).name ? '' : String(a.t); return; }
       case 'buy': return void this.buy(String(a.item));
       case 'breed': return void this.breed(+a.i);
       case 'tpl': if (this.ctx.testTools) this.gainP(150); return;
