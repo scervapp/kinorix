@@ -8,7 +8,7 @@ import {
   STUD_FEE, STUD_REWARD, BREED_LVL, BLOOD_LVL, SPAR_CAP, MAX_LVL, FREE_CHAT_PER_DAY,
   adv, powKey, need, clamp, rnd, pick, type Sp,
 } from './data.js';
-import { makeFighter, resolveTurn, aiPick, blocked, TURN_MS, GRACE_MS, REVEAL_MS, MAX_TURNS, KO_MS, type Move, type Style } from './fight.js';
+import { makeFighter, resolveTurn, aiPick, tellFor, blocked, TURN_MS, GRACE_MS, REVEAL_MS, MAX_TURNS, KO_MS, type Move, type Style } from './fight.js';
 import { thinkMs, type Keeper } from './keepers.js';
 import { gainStat, genStats, headStart, STAT_NAME, type StatKey } from './stats.js';
 import { topRibbons, fakeRibbons } from './honors.js';
@@ -526,6 +526,7 @@ export class Game {
       id: uuid(), kind, petId: p.id, me, opp: of, keeper: keeperInfo, style, pvp, rival: !!rival, region: R ? o.reg : null, forage: kind === 'wild',
       warmup: !!opp.warmup, turn: 1, turnAt: this.now, oppLockAt: this.now + (casual ? casualThink() : thinkMs(style)), maxTurns: casual ? CASUAL_TURNS : MAX_TURNS, miss: 0, over: null, last: null, startedAt: this.now,
     };
+    this.planOpp(S.battle);
     if (o.keeper) S.recentKeepers = [o.keeper.id, ...(S.recentKeepers || [])].slice(0, 12);
     const eo = adv(p.sp, of.sp) ? ' Your element has the edge.' : adv(of.sp, p.sp) ? ' Their element has the edge.' : '';
     if (keeperInfo) return this.say(`Opponent found: ${keeperInfo.name}'s ${of.name} the ${speciesName(of as any)} (${EL[of.sp]}, Lv ${of.lvl}).${eo}`, 6000);
@@ -549,19 +550,32 @@ export class Game {
       if (this.now < B.turnAt - 500) return; // the turn hasn't started yet (last reveal still playing)
       B.miss = 0; m = pick0 && !blocked(B.me, pick0) ? pick0 : 'guard';
     }
-    let om = aiPick(B.opp, B.me, B.style);
-    if (B.warmup && (om === 'finish' || om === 'sig' || om === 'elder')) om = 'quick'; // the warm-up rival keeps it simple
+    const om: Move = B.oppPlan && !blocked(B.opp, B.oppPlan) ? B.oppPlan : this.oppPick(B);
     const out = resolveTurn(B.me, B.opp, m, om);
     const revealAt = Math.max(this.now, auto ? 0 : B.oppLockAt || 0);
     B.last = { turn: B.turn, mine: out.a, theirs: out.b, picked: m, obeyed: out.aObeyed, log: out.log, fx: out.fx, revealAt, auto };
     B.turn++; B.turnAt = revealAt + REVEAL_MS; B.oppLockAt = B.turnAt + (B.kind === 'ranked' ? thinkMs(B.style) : casualThink());
     const done = B.me.hp <= 0 || B.opp.hp <= 0 || B.turn > (B.maxTurns || MAX_TURNS);
+    if (!done) this.planOpp(B);
     if (done) {
       let win: boolean;
       if (B.me.hp <= 0 && B.opp.hp <= 0) win = out.dmgA >= out.dmgB; else if (B.opp.hp <= 0) win = true; else if (B.me.hp <= 0) win = false;
       else win = B.me.hp / B.me.max >= B.opp.hp / B.opp.max;
       this.fightEnd(p, win, B);
     }
+  }
+  /** The AI rival's pick for the coming turn. Spars and wild fights get a softer rival than ranked ones. */
+  oppPick(B: any): Move {
+    const skill = B.warmup ? 0.2 : B.kind === 'ranked' ? 0.85 : 0.5;
+    let om = aiPick(B.opp, B.me, B.style, Math.random, skill);
+    if (B.warmup && (om === 'finish' || om === 'sig' || om === 'elder')) om = 'quick'; // the warm-up rival keeps it simple
+    return om;
+  }
+  /** Decide the rival's next move as the turn opens (from public information only, same as before), so its body
+   *  language can give a hint. The pick itself never reaches the client; only the tell does. */
+  planOpp(B: any) {
+    B.oppPlan = this.oppPick(B);
+    B.tell = tellFor(B.oppPlan, B.style || 'cautious', Math.random, B.warmup ? 1 : B.kind === 'ranked' ? (B.style === 'tricky' ? 0.35 : 0.5) : undefined); // ranked rivals give less away
   }
   /** Turns the keeper missed while away: Guard twice, then the Kino fights on by itself. */
   catchUp() {
@@ -1017,7 +1031,7 @@ export function clientView(S: State) {
   for (const p of allPets(out)) { if (!p.known?.fav) delete p.fav; if (!p.known?.hate) delete p.hate; }
   // An AI opponent looks the same as any other keeper: drop the fields that would tell them apart.
   const B = out.battle;
-  if (B) { delete B.style; delete B.oppLockAt; delete B.lastDeadline; if (B.keeper) { delete B.keeper.id; } }
+  if (B) { delete B.style; delete B.oppPlan; delete B.oppLockAt; delete B.lastDeadline; if (B.keeper) { delete B.keeper.id; } }
   delete out.recentKeepers;
   return out;
 }

@@ -19,7 +19,7 @@ test('damage scales by Offense against Defense, clamped; blocks soak more with D
   assert.equal(blockSoak(50, 50), 0.5); assert.equal(blockSoak(0, 100), 0.8); assert.equal(blockSoak(100, 0), 0.5);
   const sure = () => 0.5;
   const mk = (st: any) => makeFighter({ name: 'x', sp: 'air', lvl: 20, power: 10, trust: 60, bold: 50, health: 100, stage: 1, branch: 'gentle', st });
-  const hitFor = (aSt: any, dSt: any, dMove: any = 'quick') => { const A = mk(aSt), D = mk(dSt); A.en = D.en = 10; const hp = D.hp; resolveTurn(A, D, 'heavy', dMove, sure); return hp - D.hp; };
+  const hitFor = (aSt: any, dSt: any, dMove: any = 'heavy') => { const A = mk(aSt), D = mk(dSt); A.en = D.en = 10; const hp = D.hp; resolveTurn(A, D, 'heavy', dMove, sure); return hp - D.hp; };
   const even = hitFor({ off: 30 }, { def: 30 }), strong = hitFor({ off: 60 }, { def: 0 }), weak = hitFor({ off: 0 }, { def: 60 });
   assert.ok(strong > even && even > weak, `${strong} > ${even} > ${weak}`);
   const g1 = hitFor({ off: 30 }, { def: 30 }, 'guard'), g2 = hitFor({ off: 0 }, { def: 60 }, 'guard');
