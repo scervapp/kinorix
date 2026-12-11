@@ -260,6 +260,7 @@ details.fread,.fhelp{color:var(--muted)}
 .bubble .kb-cap{font-weight:600}
 @media(prefers-reduced-motion:reduce){.bubble.on .kb-emote{animation:none}}
 .screen:has(.bubble.on) .zoomhint{opacity:0;transition:opacity .2s}
+.board li.tap{cursor:pointer}.board li.tap:active{background:rgba(255,255,255,.05)}
 
 /* Kino bar: every Kino you own in one row under the app bar; the active one ringed in gold */
 .kinobar{max-width:560px;margin:0 auto;padding:10px 12px 0}

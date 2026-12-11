@@ -9,6 +9,7 @@ import { audio } from './audio';
 import { ic, iconize } from './icons';
 import * as fx from './fx';
 import { bubbleHtml } from './bubble';
+import * as keeper from './keeper';
 import { STATS, STAT_NAME, STAT_ICON, STAT_DESC, statsOf, budget, total, shown, statMult } from '../game/stats';
 
 const $ = id => document.getElementById(id);
@@ -472,7 +473,7 @@ function renderBelow() {
   if (!fresh && mode !== 'alive') return;
   if (TRAIN && !b && p.status === 'alive') { const st = statsOf(p), full = total(p) >= budget(p); el.innerHTML = `<div class="confirm"><h3>How should ${esc(p.name)} train?</h3><p>Each drill costs 25 energy and builds one stat. Stat points: ${shown(total(p))} of ${budget(p)} (3 more every level)${full ? '. <b>Full: level up to grow more.</b>' : '.'}</p><div class="actions">${[['off', 'Strike drill'], ['def', 'Guard drill'], ['agi', 'Agility run']].map(([k, n]) => `<button class="btn" data-drill="${k}" ${p.energy >= 25 ? '' : 'disabled'} title="${esc(STAT_DESC[k])}">${STAT_ICON[k]} ${n} (${STAT_NAME[k]} ${shown(st[k])})</button>`).join('')}<button class="btn alt" data-ui="back">Back</button></div><p class="note">✨ Focus grows from playing, favorite foods and talking with ${esc(p.name)}. Fights grow stats too: clean hits build Offense, blocks build Defense, dodges build Agility.</p></div>`; return; }
   if (FOOD && !b && p.status === 'alive') { const k = p.known || {}; el.innerHTML = `<div class="confirm"><h3>What should ${esc(p.name)} eat?</h3><p>Every Kino has a favorite and a food it hates. Find out by watching how it reacts.</p><div class="actions">${FOODS.map(f => `<button class="btn" data-food="${f}" ${S.inv[f] > 0 ? '' : 'disabled'}>${f} (${S.inv[f] || 0})${k.fav && f === p.fav ? ' (loves)' : k.hate && f === p.hate ? ' (hates)' : ''}</button>`).join('')}<button class="btn alt" data-ui="back">Back</button></div></div>`; return; }
-  if (REGPICK && !b && p.status === 'alive') { el.innerHTML = `<div class="confirm"><h3>Where should ${esc(p.name)} forage?</h3><p>Costs 15 energy. Kinos find more and fight 15% harder on their home ground. Wild Kinos may jump out. Everything you find also fills the community pantry.</p><div class="mates">${Object.entries(REG).map(([k, R]) => { const lock = plevel(S) < R.lvl, home = R.home === p.sp; return `<div class="mate"><div><b>${R.n}</b> · home of ${EL[R.home]} pets${home ? ' · <b>home ground</b>' : ''}<br><small>${R.d} Wild fight chance ${Math.round(R.risk * 100)}%.${lock ? ` Opens at player level ${R.lvl}.` : ''}</small></div><button class="btn" data-region="${k}" ${lock || p.energy < 15 ? 'disabled' : ''}>${lock ? 'Locked' : 'Go'}</button></div>`; }).join('')}</div><div class="actions"><button class="btn alt" data-ui="back">Back</button></div></div>`; return; }
+  if (REGPICK && !b && p.status === 'alive') { el.innerHTML = `<div class="confirm"><h3>Where should ${esc(p.name)} forage?</h3><p>Costs 15 energy. Kinos find more and fight 15% harder on their home ground. Wild Kinos may jump out. Everything you find also fills the community pantry.</p><div class="mates">${Object.entries(REG).map(([k, R]) => { const lock = plevel(S) < R.lvl, home = R.home === p.sp; return `<div class="mate"><div><b>${R.n}</b> · home of ${EL[R.home]} pets${home ? ' · <b>home ground</b>' : ''}<br><small>${R.d} Wild fight chance ${Math.round(R.risk * 100)}%.${lock ? ` Opens at keeper level ${R.lvl}.` : ''}</small></div><button class="btn" data-region="${k}" ${lock || p.energy < 15 ? 'disabled' : ''}>${lock ? 'Locked' : 'Go'}</button></div>`; }).join('')}</div><div class="actions"><button class="btn alt" data-ui="back">Back</button></div></div>`; return; }
   if (QUEUE && !b) { const sec = Math.floor(QUEUE.since / 1000) + Math.floor((Date.now() - FT.lastPoll) / 1000); el.innerHTML = `<div class="confirm"><h3>Looking for an opponent…</h3><p>Matching ${esc(p.name)} with a keeper near level ${p.lvl}. ${sec}s</p><div class="actions"><button class="btn alt" data-fight="cancel">Cancel</button></div></div>`; return; }
   if (BREED && !b && p.status === 'alive') {
     const L = S.offers && S.offers.petId === p.id ? S.offers.list : [];
@@ -730,12 +731,12 @@ function renderBoards() {
   const B = BOARDS, mine = new Set(allPets(S).map(p => p.id));
   const kind = x => speciesName({ sp: x.sp, stage: x.stage || 0, branch: x.branch });
   const who = x => `<span><b>${esc(x.name)}</b>${x.champ ? ' 👑' : ''}${x.alive === false ? ' 🪦' : ''}<small>${esc(x.keeper)} · ${esc(kind(x))} · Lv ${x.lvl}</small></span>`;
-  const li = (i, x, v) => `<li class="${mine.has(x.id) ? 'me' : ''}${x.alive === false ? ' dead' : ''}"><b class="n">${i + 1}</b>${who(x)}<span class="v">${v}</span></li>`;
+  const li = (i, x, v) => `<li class="${mine.has(x.id) ? 'me' : ''}${x.alive === false ? ' dead' : ''}${x.owner ? ' tap' : ''}"${x.owner ? ` data-keeper="${esc(x.owner)}" role="button" aria-label="See ${esc(x.keeper)}'s profile"` : ''}><b class="n">${i + 1}</b>${who(x)}<span class="v">${v}</span></li>`;
   const empty = m => `<p class="note">${m}</p>`;
   let body = '', info = '';
   if (!B) body = empty('Loading…');
   else if (BTAB === 'champions') {
-    info = 'Weekend titles first, then Kinos slain in death matches. 🪦 marks a Kino that has died.';
+    info = 'Tap a keeper to see their profile. Weekend titles first, then Kinos slain in death matches. 🪦 marks a Kino that has died.';
     body = B.champions.length ? `<ol class="board">${B.champions.map((x, i) => li(i, x, `${[x.titles && `${x.titles}🏆`, x.slays && `${x.slays}☠️`, x.defenses && `${x.defenses}🛡️`].filter(Boolean).join(' ') || '–'}<small><br>${x.w}–${x.l}</small>`)).join('')}</ol>` : empty('No titles or slays yet. The first weekend champion goes here.');
   } else if (BTAB === 'ladder') {
     if (BBAND < 0) { const lv = S.pet?.lvl || 1; BBAND = Math.max(0, B.ladder.findIndex(l => lv >= l.lo && lv <= l.hi)); }
@@ -747,7 +748,7 @@ function renderBoards() {
     body = B.fastest.length ? `<ol class="board">${B.fastest.map((x, i) => li(i, x, `${x.fast} turns<small><br>avg ${x.avg} · ${x.kos} KOs</small>`)).join('')}</ol>` : empty('No Kino has 10 fights with a knockout yet.');
   } else {
     info = 'Families by titles, slays and wins across every generation. Breed with their studs in the Kinos tab.';
-    body = B.bloodlines.length ? `<ol class="board">${B.bloodlines.map((L, i) => `<li><b class="n">${i + 1}</b><span><b>${esc(L.line)} line</b><small>${esc(L.keeper)} · ${L.members} Kino${L.members > 1 ? 's' : ''}, gen ${L.gen}${L.best ? ` · best ${esc(L.best.name)} Lv ${L.best.lvl}` : ''}</small></span><span class="v">${L.titles ? `${L.titles}🏆 ` : ''}${L.w}W<small><br>${L.slays} slays</small></span></li>`).join('')}</ol>` : empty('No bloodline has a win yet.');
+    body = B.bloodlines.length ? `<ol class="board">${B.bloodlines.map((L, i) => `<li${L.owner ? ` class="tap" data-keeper="${esc(L.owner)}" role="button"` : ''}><b class="n">${i + 1}</b><span><b>${esc(L.line)} line</b><small>${esc(L.keeper)} · ${L.members} Kino${L.members > 1 ? 's' : ''}, gen ${L.gen}${L.best ? ` · best ${esc(L.best.name)} Lv ${L.best.lvl}` : ''}</small></span><span class="v">${L.titles ? `${L.titles}🏆 ` : ''}${L.w}W<small><br>${L.slays} slays</small></span></li>`).join('')}</ol>` : empty('No bloodline has a win yet.');
   }
   el.innerHTML = `<h2>Leaderboards</h2><div class="btabs">${BTABS.map(([k, n]) => `<button data-board="${k}" aria-pressed="${k === BTAB}">${n}</button>`).join('')}</div><p class="note">${info}</p>${body}`;
 }
@@ -829,11 +830,11 @@ function setTab(t) {
 function badge(id, n) { const b = $('badge-' + id); if (!b) return; b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); }
 function renderHud() {
   if (!S) return;
-  fx.coins(S.coins); fx.studio(S.pet?.sp, !!(S.pet && S.pet.status === 'alive')); $('hudLvl').textContent = plevel(S);
+  fx.coins(S.coins); fx.studio(S.pet?.sp, !!(S.pet && S.pet.status === 'alive')); keeper.hud(S);
   const mn = TOUR?.mine, open = mn && (mn.st === 'open' || mn.st === 'live');
   $('hudTour').hidden = !open; if (open) $('hudTour').textContent = mn.st === 'live' ? 'Fighting' : mn.ready ? 'Waiting…' : 'Fight now!';
   const q = S.q || { list: [] };
-  badge('more', q.list.filter(x => x.n >= x.goal && !x.claimed).length + (FRPING?.invite ? 1 : 0));
+  badge('more', q.list.filter(x => x.n >= x.goal && !x.claimed).length + (FRPING?.invite ? 1 : 0) + keeper.claimable(S, now()));
   badge('kinos', S.eggs.filter(e => e.hatchIn <= 0).length + (S.comeback > 0 ? 1 : 0) + S.roster.filter(x => needsOf(x).length).length);
   badge('fight', open && !mn.ready ? 1 : 0);
   const fh = $('fightHub'), p = S.pet;
@@ -847,7 +848,7 @@ function renderHud() {
   }
 }
 function renderHonors() { const el = $('honors'); if (!el) return; const h = badgeShelf(S); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } if (!S.pet || HATCH || (S.first && !S.first.done)) return; newHonors(S).slice(0, 4).forEach((t, i) => setTimeout(() => toast(t), i * 1800)); }
-function render() { if (!S) return; watchLevel(); renderKinoBar(); renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); renderHonors(); renderInvite(); audio.watch(S, FIGHT, QUEUE); }
+function render() { if (!S) return; watchLevel(); renderKinoBar(); renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); renderHonors(); renderInvite(); keeper.panel(S); keeper.renderSheet(S); keeper.watch(S, !!LVLUP || !!(B() && !B().over) || !!HATCH || !!(S.first && !S.first.done)); audio.watch(S, FIGHT, QUEUE); }
 const resetUi = () => { FOOD = TRAIN = REGPICK = BREED = false; };
 
 /* ---------------- friends ---------------- */
@@ -1006,6 +1007,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferr
 $('installBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('installBtn').hidden = true; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
 
+keeper.init({ act, now, state: () => S, sound: k => audio.keeper(k), fx: () => {}, get: id => api('keeper', { id }), still: k => kinoStill(k), kind: k => speciesName(k), myId: () => 'me' });
 { // ?friend=CODE invite links: remember the code through sign-up, then add the friend once in the game.
   const u = new URL(location.href), fc = u.searchParams.get('friend');
   if (fc) { localStorage.setItem('kinorix-friend', fc.slice(0, 12)); u.searchParams.delete('friend'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
