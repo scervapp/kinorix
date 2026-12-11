@@ -14,6 +14,7 @@ import * as keeper from './keeper';
 import { BEATS as MOVE_BEATS, COMBOS, TELL_TEXT, TELL_MOVES } from '../game/fight';
 import * as press from './press';
 import * as drills from './drills';
+import * as landing from './landing';
 import { STATS, STAT_NAME, STAT_ICON, STAT_DESC, statsOf, budget, total, shown, statMult } from '../game/stats';
 
 const $ = id => document.getElementById(id);
@@ -224,7 +225,10 @@ function loadCaptcha() {
   });
 }
 function resetCaptcha() { captchaToken = ''; if (captchaId != null) window.hcaptcha.reset(captchaId); }
+// New visitors see the landing page first; "I already have an account" and sign-in errors come here.
+let landingDone = false;
 function showSignIn(msg = '') {
+  if (!landingDone && !msg) { landingDone = true; return landing.show(); }
   $('game').hidden = true; const g = $('gate'); g.hidden = false;
   const needCaptcha = !!CFG.hcaptchaSiteKey;
   g.innerHTML = `<h1>Kinorix</h1><p>Raise a Kino that remembers how you treat it. Battle, breed and build a bloodline with other players.</p>
@@ -251,6 +255,7 @@ function showSignIn(msg = '') {
     resetCaptcha(); showSignIn(error ? error.message : 'Check your email for the sign-in link.');
   };
 }
+landing.init({ sb: () => sb, cfg: () => CFG, start: () => start(), signIn: m => showSignIn(m), toast: t => toast(t), setToken: t => { TOKEN = t; } });
 async function signOut() { if (sb) await sb.auth.signOut(); else localStorage.removeItem('kinorix-dev-id'); location.reload(); }
 /** A ready-made keeper name, so sign-up is pick-your-birthday and go. */
 function keeperName() {
