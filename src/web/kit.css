@@ -218,6 +218,12 @@ details.fread,.fhelp{color:var(--muted)}
 @media(min-width:560px){.gate{margin:8vh auto}}
 .gate h1{font:800 30px var(--disp);letter-spacing:.06em;text-transform:uppercase}
 .gate select option{background:#15181D}
+.gatehero{display:flex;justify-content:center;margin:-8px 0 14px;height:120px;overflow:hidden;border-radius:16px;background:#0E1013}
+.gatehero img{height:120px;width:33.4%;object-fit:cover;object-position:50% 40%}
+#captcha{overflow:hidden;max-width:100%}
+@media(max-width:400px){#captcha{transform:scale(.88);transform-origin:0 0;height:68px}}
+.gate .magic{flex-wrap:wrap;gap:8px}.gate .magic input{flex:1 1 180px}.gate .magic .btn{flex:1 1 auto}
+.gate .note a{color:var(--muted)}
 
 /* close-up */
 .closeup{background:radial-gradient(circle at 50% 32%,#1C2026,#0B0D10 70%)}

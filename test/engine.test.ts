@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, freshState, clientView, HEARTS, HEART_MS, heartsOf, nextHeartAt } from '../src/game/engine.js';
+import { Game, freshState, clientView, HEARTS, HEART_MS, heartsOf, nextHeartAt, cleanName } from '../src/game/engine.js';
 
 const T0 = Date.UTC(2026, 11, 8, 15);
 const play = (S: any, k: string, a: any = {}, at = T0, ctx: any = {}) => { const g = new Game(S, { now: at, testTools: true, ...ctx }); g.act(k, a); return g; };
@@ -223,4 +223,9 @@ test('care gives a little XP so the bar moves from the first tap', () => {
   const S = freshState(T0); play(S, 'hatch', { sp: 'pud', name: 'Dew' }); S.first = undefined;
   play(S, 'water'); assert.ok(S.pet.xp >= 2);
   const x = S.pet.xp; S.pet.clean = 100; play(S, 'clean'); assert.equal(S.pet.xp, x, 'bathing a clean Kino gives nothing');
+});
+
+test('public names: no swearing or contact details, ordinary names pass', () => {
+  for (const bad of ['F u c k', 'ShitLord', 'snap me', '@karl', '5551234567', 'Mr Nazi']) assert.equal(cleanName(bad, 'X'), 'X', bad);
+  for (const ok of ['MossyOtter84', 'Pip', 'Scunthorpe', 'Ashley', 'Cassie', 'Kinorix_fan']) assert.equal(cleanName(ok, 'X'), ok, ok);
 });
