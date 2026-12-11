@@ -6,7 +6,7 @@ import fs from 'node:fs';
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 const dir = `backups/${new Date().toISOString().slice(0, 10)}`;
 fs.mkdirSync(dir, { recursive: true });
-for (const t of ['player_state', 'public_pets', 'inbox', 'coin_ledger', 'pantry']) {
+for (const t of ['player_state', 'public_pets', 'inbox', 'coin_ledger', 'pantry', 'game_kv', 'purchases', 'state_history']) {
   const rows: unknown[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db.from(t).select('*').range(from, from + 999);

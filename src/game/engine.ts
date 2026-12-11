@@ -162,9 +162,13 @@ export const isPersonal = (t: string) => PERSONAL.test(t);
 const BLOCK = /\b(n[i1]gg|f[a@]gg?ot|k[i1]ke|chink|retard|tranny|rape|r[a@]p(e|ing)|puss(y|ies)|c[uv]nt|wh[o0]re|sl[uv]t|porn|n[uv]de|naked|sex(y|ual)?|horny|blowjob|kill (yo)?urself|hentai|onlyfans|nsfw|penis|vagina)\w*/i;
 const BLOCK2 = /\b(an[a@]l|cum|sp[i1]cs?|c[o0]cks?|d[i1]cks?|tits?|boobs?|meth|cocaine|heroin|weed|vapes?|vaping|drunk|stoned)\b/i;
 export const isBlocked = (t: string) => { const c = t.replace(/[^\w\s@-]/g, ' '); return BLOCK.test(c) || BLOCK2.test(c); };
+/** Extra words that are fine to say to your own Kino but not in a public name (13+ audience). */
+const NAME_BLOCK = /(f+[u\*]+c+k|fuk|fck|sh[i1!]t|b[i1!]tch|bastard|wank|twat|n[a@]zi|hitler|dildo|milf|stfu|asshole|arsehole|ballsack|scrotum|kkk|jizz|smegma|incel)/i;
 export function cleanName(raw: any, fallback: string) {
-  const n = String(raw ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20);
-  return !n || isBlocked(n) ? fallback : n;
+  const n = String(raw ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff<>]/g, '').trim().slice(0, 20);
+  // Names are public (fights, leaderboards, profiles): no swearing and no contact details such as handles or numbers.
+  const flat = n.toLowerCase().replace(/[\s._-]+/g, '');
+  return !n || isBlocked(n) || NAME_BLOCK.test(flat) || isPersonal(n) || /@\w|\d{6,}/.test(n) ? fallback : n;
 }
 
 /* ---------- the game ---------- */

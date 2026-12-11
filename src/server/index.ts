@@ -79,6 +79,8 @@ function withLock<T>(uid: string, fn: () => Promise<T>): Promise<T> {
   return next;
 }
 const buckets = new Map<string, { n: number; t: number }>();
+// Forget idle rate-limit buckets so the map doesn't grow forever on a long-running server.
+setInterval(() => { const cut = Date.now() - 10 * 60000; for (const [k, b] of buckets) if (b.t < cut) buckets.delete(k); }, 5 * 60000).unref();
 function limited(key: string, perSec: number, burst: number) {
   const now = Date.now(), b = buckets.get(key) || { n: burst, t: now };
   b.n = Math.min(burst, b.n + ((now - b.t) / 1000) * perSec); b.t = now;
@@ -192,7 +194,15 @@ function serveStatic(req: http.IncomingMessage, res: http.ServerResponse) {
 // Send people on any other address (old railway.app link, www) to the main domain, so guest saves
 // and home-screen installs all live on one address. API calls are left alone.
 const CANONICAL_HOST = (process.env.CANONICAL_HOST || '').toLowerCase();
+// Basic browser hardening on every answer: no MIME sniffing, no framing by other sites, no full URLs leaked to other sites.
+const SECURITY_HEADERS: Record<string, string> = {
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'SAMEORIGIN',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+};
 const server = http.createServer(async (req, res) => {
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
   const url = (req.url || '/').split('?')[0];
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(':')[0].toLowerCase();
   if (CANONICAL_HOST && host && host !== CANONICAL_HOST && !url.startsWith('/api/') && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -346,4 +356,13 @@ server.listen(PORT, () => {
   console.log(`Kinorix server on http://localhost:${PORT}  store=${store.kind}  ai=${aiEnabled() ? 'on' : 'off (set ANTHROPIC_API_KEY)'}  testTools=${TEST_TOOLS}`);
   console.log(`Payments: ${pay.stripe && pay.webhookSecret ? (pay.testMode ? 'Stripe TEST mode' : 'Stripe LIVE') : 'off (set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET)'}`);
   if (DEV) console.log('DEV mode: no Supabase keys set, using .data/dev-db.json and dev sign-in.');
+});
+// Railway sends SIGTERM on every deploy. Stop taking new requests and let the ones in flight (saves, payments) finish.
+let stopping = false;
+for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => {
+  if (stopping) return; stopping = true;
+  console.log(`[shutdown] ${sig}: finishing requests in flight`);
+  server.close(() => process.exit(0));
+  server.closeIdleConnections?.();
+  setTimeout(() => process.exit(0), 8000).unref();
 });

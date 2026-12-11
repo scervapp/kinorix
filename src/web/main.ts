@@ -202,8 +202,11 @@ async function boot() {
   sb.auth.onAuthStateChange((_e, session) => { TOKEN = session?.access_token || ''; });
   const { data } = await sb.auth.getSession();
   if (data.session) { TOKEN = data.session.access_token; return start(); }
+  // Only offer Google when it is switched on in Supabase Auth (a dead button on the first screen loses players).
+  googleOn = await fetch(CFG.supabaseUrl + '/auth/v1/settings', { headers: { apikey: CFG.supabaseAnonKey } }).then(r => r.json()).then(j => !!j?.external?.google).catch(() => false);
   showSignIn();
 }
+let googleOn = false;
 // hCaptcha (when enabled in Supabase Auth): guest and email sign-in need a fresh token each time.
 let captchaId = null, captchaToken = '';
 function loadCaptcha() {
@@ -219,15 +222,15 @@ function resetCaptcha() { captchaToken = ''; if (captchaId != null) window.hcapt
 function showSignIn(msg = '') {
   $('game').hidden = true; const g = $('gate'); g.hidden = false;
   const needCaptcha = !!CFG.hcaptchaSiteKey;
-  g.innerHTML = `<h1>Kinorix</h1><p>Raise a Kino that remembers how you treat it. Battle, breed and build a bloodline with other players.</p>
+  g.innerHTML = `<div class="gatehero" aria-hidden="true"><img src="/art/stage/ember-1.webp" alt=""><img src="/art/stage/pud-1.webp" alt=""><img src="/art/stage/moss-1.webp" alt=""></div><h1>Kinorix</h1><p>Raise a Kino that remembers how you treat it. Battle, breed and build a bloodline with other players.</p>
   ${msg ? `<p class="err">${esc(msg)}</p>` : ''}
   ${needCaptcha ? '<div id="captcha" style="margin:12px 0"></div>' : ''}
   <div class="actions" style="flex-direction:column;align-items:stretch">
     <button class="btn" id="guest">Play now as a guest</button>
-    <button class="btn alt" id="google">Continue with Google</button>
+    ${googleOn ? '<button class="btn alt" id="google">Continue with Google</button>' : ''}
   </div>
-  <form class="row" id="magic"><input type="email" id="email" placeholder="Email for a sign-in link" required><button class="btn alt">Send link</button></form>
-  <p class="note">Guests can link an email later to keep their Kinos on another device.</p>`;
+  <form class="row magic" id="magic"><input type="email" id="email" placeholder="Your email" autocomplete="email" aria-label="Email for a sign-in link" required><button class="btn alt">Email me a link</button></form>
+  <p class="note">Guests can link an email later to keep their Kinos on another device. 13+ only. <a href="/terms.html" target="_blank">Terms</a> · <a href="/privacy.html" target="_blank">Privacy</a></p>`;
   if (needCaptcha) loadCaptcha().then(() => { captchaId = window.hcaptcha.render('captcha', { sitekey: CFG.hcaptchaSiteKey, callback: t => { captchaToken = t; }, 'expired-callback': () => { captchaToken = ''; } }); });
   const token = () => { if (needCaptcha && !captchaToken) { toast('Please complete the captcha first.'); return null; } return captchaToken || undefined; };
   $('guest').onclick = async () => {
@@ -236,7 +239,7 @@ function showSignIn(msg = '') {
     if (error) { resetCaptcha(); return showSignIn(error.message); }
     TOKEN = data.session.access_token; start();
   };
-  $('google').onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } });
+  if ($('google')) $('google').onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } });
   $('magic').onsubmit = async e => {
     e.preventDefault(); const t = token(); if (t === null) return;
     const { error } = await sb.auth.signInWithOtp({ email: $('email').value, options: { emailRedirectTo: location.origin, captchaToken: t } });
