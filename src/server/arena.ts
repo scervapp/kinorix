@@ -1,7 +1,7 @@
 // Ranked matchmaking and live fight rooms. Live fights are held in memory on this one server;
 // if the server restarts mid-fight, the fight is called off and neither Kino is affected.
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { makeFighter, resolveTurn, aiPick, blocked, legal, cost, moveName, COST, TURN_MS, GRACE_MS, REVEAL_MS, MAX_TURNS, type Fighter, type Move } from '../game/fight.js';
+import { makeFighter, resolveTurn, aiPick, predict, tellFor, comboOf, blocked, legal, cost, moveName, COST, TURN_MS, GRACE_MS, REVEAL_MS, MAX_TURNS, type Fighter, type Move } from '../game/fight.js';
 import { findKeeper } from '../game/keepers.js';
 import { effTrust, type Game } from '../game/engine.js';
 
@@ -21,7 +21,7 @@ export function initArena(r: Run) { run = r; setInterval(() => { tick().catch(e 
 
 /* ---------- views ---------- */
 const pub = (f: Fighter) => ({ focus: f.focus || 0, name: f.name, sp: f.sp, stage: f.stage, branch: f.branch, lvl: f.lvl, hp: f.hp, max: f.max, en: f.en, cd: f.cd, elderUsed: f.elderUsed, slot: f.slot, hist: f.hist, burn: f.burn, poison: f.poison, root: f.root, stagger: f.stagger, stun: f.stun, lastDodge: f.lastDodge, genes: f.genes, wounds: f.wounds, rib: f.rib || [], trust: f.trust, bold: f.bold, resent: f.resent, hunger: f.hunger, grudge: f.grudge, home: f.home, turns: f.turns || 0, rattled: f.rattled || 0, off: f.off || 0, def: f.def || 0, agi: f.agi || 0, foc: f.foc || 0, tape: f.tape || null });
-const moves = (f: Fighter) => (['quick', 'heavy', 'feint', 'guard', 'dodge', f.slot, 'finish'] as Move[]).map(m => ({ m, name: moveName(f, m), cost: cost(f, m), why: blocked(f, m) }));
+const moves = (f: Fighter) => (['quick', 'heavy', 'feint', 'guard', 'dodge', f.slot, 'finish'] as Move[]).map(m => ({ m, name: moveName(f, m), cost: cost(f, m), why: blocked(f, m), combo: comboOf(f, m)?.name || null }));
 /** Turn fight effects (on side A or B) into 'me' / 'op' for the keeper on side i. */
 const relFx = (fx: any[] | undefined, i: number) => (fx || []).map(e => ({ ...e, on: (e.on === 'A') === (i === 0) ? 'me' : 'op' }));
 /** The same view shape for AI fights and live fights, so the client can't tell them apart. */
@@ -33,8 +33,17 @@ export function aiView(B: any, now: number) {
     id: B.id, kind: B.kind, turn: B.turn, endsIn: B.over ? 0 : Math.max(0, B.turnAt + TURN_MS - now), startsIn: Math.max(0, B.turnAt - now),
     me: pub(B.me), opp: pub(B.opp), keeper: B.keeper ? { name: B.keeper.name, record: B.keeper.record } : null,
     oppLocked: !B.over && now >= (B.oppLockAt || 0), oppLockIn: B.over ? 0 : Math.max(0, (B.oppLockAt || 0) - now), meLocked: false, last, over: B.over, result: B.result || null, moves: B.over ? [] : moves(B.me),
-    region: B.region, rival: B.rival, maxTurns: B.maxTurns || MAX_TURNS, soft: !!B.soft, gain: B.gain || null,
+    region: B.region, rival: B.rival, maxTurns: B.maxTurns || MAX_TURNS, soft: !!B.soft, gain: B.gain || null, tell: B.over ? null : B.tell || null,
   };
+}
+/** Live fights show a tell too, read from the rival's habits (it hasn't picked yet), so both kinds look alike. */
+function roomTell(R: any, i: number) {
+  if (R.over) return null;
+  if (!R.tells || R.tells.turn !== R.turn) {
+    const roll = (f: Fighter) => { const P = predict(f); let r = Math.random(); for (const m in P) { r -= P[m]; if (r <= 0) return tellFor(m, 'tricky'); } return tellFor('guard', 'tricky'); };
+    R.tells = { turn: R.turn, t: [roll(R.sides[0].f), roll(R.sides[1].f)] };
+  }
+  return R.tells.t[i];
 }
 function roomView(R: Room, uid: string, now: number) {
   const i = R.sides[0].uid === uid ? 0 : 1, me = R.sides[i], op = R.sides[1 - i];
@@ -42,7 +51,7 @@ function roomView(R: Room, uid: string, now: number) {
   return {
     id: R.id, kind: R.kind, turn: R.turn, endsIn: R.over ? 0 : Math.max(0, R.turnAt + TURN_MS - now), startsIn: Math.max(0, R.turnAt - now),
     me: pub(me.f), opp: pub(op.f), keeper: { name: op.keeper, record: op.record },
-    maxTurns: MAX_TURNS, oppLocked: !!op.pick, meLocked: !!me.pick, last, over: R.over ? 'pending' : null, result: null, moves: R.over ? [] : moves(me.f),
+    maxTurns: MAX_TURNS, tell: roomTell(R, 1 - i), oppLocked: !!op.pick, meLocked: !!me.pick, last, over: R.over ? 'pending' : null, result: null, moves: R.over ? [] : moves(me.f),
   };
 }
 export function fightView(uid: string, S: any, now: number) {

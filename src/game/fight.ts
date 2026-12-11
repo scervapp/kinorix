@@ -11,8 +11,11 @@ export const COST: Record<Move, number> = { quick: 0, heavy: 3, feint: 1, guard:
 /** Winning this many turns (outguessing the rival or outdamaging it) unlocks the finisher. */
 export const FOCUS_MAX = 3;
 export const FINISH_NAME: Record<string, string> = { ember: 'Blazing Finish', moss: 'Thornquake Finish', pud: 'Tidal Finish', air: 'Tempest Finish' };
-/** Which basic move beats which (the chart shown to players). Reading the rival right builds focus. */
-export const BEATS: Record<string, string[]> = { quick: ['dodge'], heavy: ['quick', 'feint'], feint: ['guard'], guard: ['quick'], dodge: ['heavy', 'feint'] };
+/** Which basic move beats which (the chart shown to players). Every move beats two and loses to two, so no
+ *  single move is safe to spam. Reading the rival right builds focus.
+ *  Quick interrupts Heavy and catches a Dodge. Heavy smashes a Guard and outweighs a Feint. Guard blocks Quick and
+ *  banks energy while a Dodge wastes it. Feint breaks a Guard and baits a Quick into missing. Dodge slips Heavy and Feint. */
+export const BEATS: Record<string, string[]> = { quick: ['heavy', 'dodge'], heavy: ['guard', 'feint'], guard: ['quick', 'dodge'], feint: ['guard', 'quick'], dodge: ['heavy', 'feint'] };
 export const beats = (a: string, b: string) => !!BEATS[a]?.includes(b);
 export const MOVE_NAME: Record<string, string> = { quick: 'Quick strike', heavy: 'Heavy blow', feint: 'Feint', guard: 'Guard', dodge: 'Dodge' };
 export const TURN_MS = 15000, GRACE_MS = 3000, REVEAL_MS = 3700, MAX_TURNS = 12, EN_START = 4, EN_GAIN = 2, EN_MAX = 10;
@@ -28,6 +31,8 @@ export interface Fighter {
   /** Times this fight the Kino read the rival's move (capped at FOCUS_MAX); dm scales its damage (shorter spars). */
   focus?: number; dm?: number; counter?: boolean; turns?: number; rattled?: number;
   off: number; def: number; agi: number; foc: number; nHit?: number; nBlock?: number; nDodge?: number; nSlip?: number; tDodge?: number; tGuard?: number; finKO?: boolean; tape?: Tape | null;
+  /** How often this Kino has used each move this fight (what a sharp rival reads). */
+  uses?: Record<string, number>; nCombo?: number;
 }
 
 /** Turn when sudden heat starts, and the damage multiplier on a given turn. */
@@ -92,34 +97,106 @@ export function ownMove(f: Fighter, rng: () => number): Move | 'sulk' {
 
 /* ---------- AI keeper ---------- */
 export type Style = 'aggressive' | 'cautious' | 'tricky';
-/** The AI picks from public information only: it never sees the rival's pick. */
-export function aiPick(f: Fighter, o: Fighter, style: Style, rng: () => number = Math.random): Move {
-  const L = legal(f);
-  if (rng() < 0.12) return L[(rng() * L.length) | 0];
-  const w: Record<string, number> = { quick: 3, heavy: 3, feint: 2, guard: 2, dodge: 2, sig: 3.5, elder: 3, finish: 9 };
-  const oLast = o.hist[o.hist.length - 1], o2 = o.hist.slice(-2);
-  if (o.en < 1) { w.dodge *= 0.2; w.guard *= 0.6; w.heavy *= 1.5; } // they can only Quick or Guard
-  else if (o.en < 3) w.dodge *= 0.5;
-  if (o.en >= 6) { w.dodge += 1.5; w.guard += 1; }
-  if (o2.length === 2 && o2.every(m => m === 'guard')) w.feint += 4;
-  if (oLast === 'heavy') w.dodge += 1.5;
-  if (oLast === 'dodge') w.quick += 2; // it can't dodge twice running
-  const share = f.hp / f.max, oShare = o.hp / o.max;
-  const heal = ['ember:gentle', 'moss:base', 'moss:gentle', 'pud:gentle', 'air:gentle'].includes(powKey(f as any));
-  if (heal && share < 0.4) w.sig += 5;
-  if (f.sp === 'moss' && share < 0.4) w.elder += 5;
-  if (oShare < 0.35) { w.heavy += 2; w.elder += 3; }
-  const sm: Record<Style, Record<string, number>> = {
-    aggressive: { heavy: 1.5, quick: 1.3, guard: 0.6, dodge: 0.8 },
-    cautious: { guard: 1.5, dodge: 1.4, heavy: 0.8 },
-    tricky: { feint: 1.8, dodge: 1.2, sig: 1.2 },
-  };
-  for (const k in sm[style]) w[k] *= sm[style][k];
-  let tot = 0; for (const m of L) tot += w[m] || 0;
-  let r = rng() * tot;
-  for (const m of L) { r -= w[m] || 0; if (r <= 0) return m; }
-  return L[0] || 'guard';
+/** Two-turn combos: play `after`, then this move next turn, and it lands harder. Everyone can see the setup,
+ *  so a combo is also a promise the rival can read and punish. */
+export const COMBOS: Record<string, { after: string; x: number; name: string; tip: string }> = {
+  heavy: { after: 'feint', x: 1.4, name: 'Crushing Blow', tip: 'Feint, then Heavy' },
+  quick: { after: 'dodge', x: 1.8, name: 'Riposte', tip: 'Dodge, then Quick' },
+  feint: { after: 'guard', x: 2, name: 'Sucker Punch', tip: 'Guard, then Feint' },
+};
+/** The combo move m would complete this turn, if any. */
+export const comboOf = (f: Fighter, m: string) => { const c = COMBOS[m]; return c && f.hist[f.hist.length - 1] === c.after ? c : null; };
+/** What the AI expects the rival to do next, from public information only: energy, cooldowns and habits. */
+export function predict(o: Fighter): Record<string, number> {
+  const L = legal(o), w: Record<string, number> = {};
+  const base: Record<string, number> = { quick: 3, heavy: 3, feint: 2, guard: 2.5, dodge: 2, sig: 3, elder: 2.5, finish: 12 };
+  const h = o.hist, last = h[h.length - 1];
+  for (const m of L) {
+    let x = base[m] || 1;
+    // People repeat what worked: weight each move by how often they just used it.
+    const n = h.filter(y => y === m).length, all = o.uses?.[m] || 0;
+    x *= 1 + 1.0 * n + 0.35 * all;
+    if (h.length >= 2 && h.slice(-2).every(y => y === m)) x *= 1.8;
+    if (m === last && m === 'heavy' && o.en < 6) x *= 0.7; // heavy drains them; a second one in a row is less likely
+    if (COMBOS[m]?.after === last) x *= 1.7; // a set-up combo is likely to follow
+    w[m] = x;
+  }
+  let t = 0; for (const k in w) t += w[k];
+  for (const k in w) w[k] /= t;
+  return w;
 }
+/** Rough damage swing (mine minus theirs, in basic hits) for each pair of basic moves. */
+const NET: Record<string, Record<string, number>> = {
+  quick: { quick: 0, heavy: 0.9, feint: -0.5, guard: -0.6, dodge: 0.8 },
+  heavy: { quick: -0.9, heavy: 0, feint: 1.3, guard: 1.3, dodge: -1.1 },
+  feint: { quick: 0.5, heavy: -1.3, feint: 0, guard: 0.8, dodge: -0.6 },
+  guard: { quick: 0.6, heavy: -1.3, feint: -0.8, guard: 0, dodge: 0.3 },
+  dodge: { quick: -0.8, heavy: 1.1, feint: 0.6, guard: -0.3, dodge: 0 },
+};
+/** How good my move m is against their move om: +1 when it beats it, -1 when it loses, plus power moves. */
+function payoff(f: Fighter, o: Fighter, m: string, om: string): number {
+  if (m === 'finish') return om === 'guard' ? 1.6 : 2.2;
+  if (om === 'finish') return m === 'guard' ? -0.6 : -1.4;
+  const atkLike = (x: string) => x === 'sig' || x === 'elder';
+  if (atkLike(m)) return (m === 'elder' ? 1.1 : 0.45) - (om === 'dodge' && m === 'sig' ? 0.9 : 0) - (om === 'guard' ? 0.3 : 0);
+  if (atkLike(om)) return m === 'dodge' && om === 'sig' ? 0.8 : m === 'guard' ? 0.2 : m === 'quick' || m === 'heavy' ? 0 : -0.3;
+  let v = (NET[m]?.[om] ?? 0) * (beats(m, om) && comboOf(f, m) ? comboOf(f, m)!.x : 1) + (beats(m, om) ? 0.3 : beats(om, m) ? -0.3 : 0);
+  if (m === 'guard' && f.en <= 2) v += 0.2; // banking energy matters when low
+  return v;
+}
+/**
+ * The AI picks from public information only: it never sees the rival's pick. It predicts the rival from energy and
+ * habits and answers with the move that beats the likely pick, so spamming one move gets punished. skill 0..1 sets
+ * how sharp it is (spars are softer than ranked).
+ */
+export function aiPick(f: Fighter, o: Fighter, style: Style, rng: () => number = Math.random, skill = 0.6): Move {
+  const L = legal(f);
+  if (!L.length) return 'guard';
+  if (rng() < 0.15 * (1 - skill)) return L[(rng() * L.length) | 0];
+  const P = predict(o), score: Record<string, number> = {};
+  const share = f.hp / f.max, oShare = o.hp / o.max;
+  const healer = ['ember:gentle', 'moss:base', 'moss:gentle', 'pud:gentle', 'air:gentle'].includes(powKey(f as any));
+  const sb: Record<Style, Record<string, number>> = {
+    aggressive: { heavy: 0.35, quick: 0.25, sig: 0.2, guard: -0.2 },
+    cautious: { guard: 0.3, dodge: 0.25, heavy: -0.15 },
+    tricky: { feint: 0.35, dodge: 0.15, sig: 0.15 },
+  };
+  for (const m of L) {
+    let v = 0; for (const om in P) v += P[om] * payoff(f, o, m, om);
+    v += sb[style][m] || 0;
+    if (m === 'sig' && healer) v += share < 0.4 ? 1.2 : -0.6;
+    if (m === 'elder' && f.sp === 'moss') v += share < 0.4 ? 1.2 : -0.8;
+    if (oShare < 0.3 && (m === 'heavy' || m === 'elder' || m === 'sig')) v += 0.3;
+    score[m] = v;
+  }
+  // Softmax: low skill spreads picks out (more random), high skill commits to the best answer.
+  const temp = 0.15 + 0.85 * (1 - skill);
+  let tot = 0; const ex: Record<string, number> = {};
+  for (const m of L) { ex[m] = Math.exp(score[m] / temp); tot += ex[m]; }
+  let r = rng() * tot;
+  for (const m of L) { r -= ex[m]; if (r <= 0) return m; }
+  return L[L.length - 1];
+}
+
+/** What a rival's body language gives away before both lock in. Honest most of the time; tricky keepers bluff. */
+export type Tell = 'windup' | 'bounce' | 'plant' | 'shifty' | 'light';
+export const TELL_TEXT: Record<Tell, string> = {
+  windup: 'is winding up. A big hit may be coming.',
+  bounce: 'is bouncing on its toes, ready to strike fast.',
+  plant: 'plants its feet and lowers its head.',
+  shifty: 'is shifting side to side, up to something.',
+  light: 'leans back, light on its feet.',
+};
+const TELL_OF: Record<string, Tell> = { heavy: 'windup', sig: 'windup', elder: 'windup', finish: 'windup', quick: 'bounce', guard: 'plant', feint: 'shifty', dodge: 'light' };
+/** The tell a Kino shows for its planned move m. honest is the chance it shows the true one. */
+export function tellFor(m: string, style: Style, rng: () => number = Math.random, honest?: number): Tell {
+  const h = honest ?? (style === 'tricky' ? 0.4 : 0.6);
+  const t = TELL_OF[m] || 'plant';
+  if (rng() < h) return t;
+  const others = (Object.keys(TELL_TEXT) as Tell[]).filter(x => x !== t);
+  return others[(rng() * others.length) | 0];
+}
+export const TELL_MOVES: Record<Tell, string[]> = { windup: ['heavy'], bounce: ['quick'], plant: ['guard'], shifty: ['feint'], light: ['dodge'] };
 
 /* ---------- resolution ---------- */
 type Played = Move | 'sulk' | 'stunned';
@@ -180,10 +257,10 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
   // 3. Damage.
   const base = (a: Fighter) => 5 + a.lvl * 1.6 + a.power * 0.5;
   // Casual fights: a clean dodge or block strikes back, so careful play still moves the fight along.
-  const counter = (c: Fighter, t: Fighter) => {
+  const counter = (c: Fighter, t: Fighter, x = 1) => {
     if (!c.counter || c.hp <= 0 || t.hp <= 0) return;
     t.rattled = 2; // shaken for its next pick: a little less likely to obey
-    const dm = Math.max(1, Math.round(base(c) * 0.6 * (c.dm || 1) * (1 + (c.agi || 0) / 150) * (0.9 + rng() * 0.2)));
+    const dm = Math.max(1, Math.round(base(c) * 0.6 * x * (c.dm || 1) * (1 + (c.agi || 0) / 150) * (0.9 + rng() * 0.2)));
     t.hp = Math.max(0, t.hp - dm); t.hitTaken++;
     if (t === A) dealt.B += dm; else dealt.A += dm;
     fx.push({ on: side(t), k: 'hit', n: dm, counter: true }); log.push(`${c.name} counters for ${dm}!`);
@@ -191,8 +268,10 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
   const hit = (a: Fighter, d: Fighter, mult: number, kind: Played, opts: { pierce?: boolean; noDodge?: boolean } = {}) => {
     const sd = stance.get(d)!, ra = ROLE[a.sp] || ({} as any), rd = ROLE[d.sp] || ({} as any);
     if (a.murk) { a.murk = false; if (rng() < 0.7) { log.push(`${a.name} misses in the murk.`); fx.push({ on: side(d), k: 'miss' }); return 0; } }
+    if (kind === 'quick' && sd.m === 'feint') { log.push(`${a.name} bites on ${d.name}'s feint and swings at air.`); fx.push({ on: side(d), k: 'dodge' }); fx.push({ on: side(a), k: 'note', t: 'BAITED' }); return 0; }
+    if (kind === 'heavy' && sd.m === 'quick' && d.hp > 0) { log.push(`${d.name}'s quick strike interrupts ${a.name}'s heavy blow!`); fx.push({ on: side(a), k: 'note', t: 'INTERRUPTED' }); a.stagger = true; return 0; }
     if (sd.evade) { log.push(`${d.name} rides the wind out of reach.`); fx.push({ on: side(d), k: 'dodge' }); return 0; }
-    if (sd.dodge && !opts.noDodge && kind !== 'quick') { log.push(`${d.name} dodges ${a.name}'s ${moveName(a, kind).toLowerCase()}.`); fx.push({ on: side(d), k: 'dodge' }); d.nDodge = (d.nDodge || 0) + 1; counter(d, a); return 0; }
+    if (sd.dodge && !opts.noDodge && kind !== 'quick') { log.push(`${d.name} dodges ${a.name}'s ${moveName(a, kind).toLowerCase()}.`); fx.push({ on: side(d), k: 'dodge' }); d.nDodge = (d.nDodge || 0) + 1; if (kind === 'heavy') { a.stagger = true; counter(d, a, 1.25); } else counter(d, a); return 0; }
     if (!sd.guard && !sd.dodge && !opts.pierce && (d.agi || 0) > 0 && rng() < slipChance(d.agi)) { log.push(`${d.name} slips the hit. Agility!`); fx.push({ on: side(d), k: 'note', t: '💨 SLIPS!' }); d.nSlip = (d.nSlip || 0) + 1; return 0; }
     let dm = heat * statMult(a.off || 0, d.def || 0) * base(a) * mult * (0.9 + rng() * 0.2) * (a.grudge || 1) * (ra.atk || 1) * (rd.def || 1) * (a.home ? 1.15 : 1) * (a.dm || 1);
     let tail = '', crit = false, sup = false;
@@ -201,7 +280,8 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
     if (a.trust > 70 && rng() < 0.1) { dm *= 1.4; tail += ' Bond crit!'; crit = true; }
     if (sd.guard) {
       if (kind === 'quick') { log.push(`${d.name} guards and blocks ${a.name}'s quick strike.`); fx.push({ on: side(d), k: 'block' }); d.nBlock = (d.nBlock || 0) + 1; counter(d, a); return 0; }
-      dm *= opts.pierce ? 0.75 : 1 - blockSoak(a.off || 0, d.def || 0); d.nBlock = (d.nBlock || 0) + 1;
+      if (kind === 'heavy') { dm *= 1 - 0.4 * blockSoak(a.off || 0, d.def || 0); sd.guard = false; d.stagger = true; log.push(`${a.name}'s heavy blow smashes through the guard!`); fx.push({ on: side(d), k: 'note', t: 'GUARD BROKEN' }); }
+      else { dm *= opts.pierce ? 0.75 : 1 - blockSoak(a.off || 0, d.def || 0); d.nBlock = (d.nBlock || 0) + 1; }
     }
     if (d.sp === 'pud' && !d.hitTaken) dm *= 0.6;
     if (sd.shield) dm *= 0.5;
@@ -217,12 +297,17 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
   };
   const heal = (f: Fighter, x: number) => { const h = Math.min(f.max - f.hp, Math.round(f.max * x)); f.hp += h; if (h > 0) fx.push({ on: side(f), k: 'heal', n: h }); return h; };
 
+  const combo = (a: Fighter, m: Played) => {
+    const c = comboOf(a, m); if (!c) return 1;
+    log.push(`Combo! ${a.name} goes for a ${c.name}.`); fx.push({ on: side(a), k: 'note', t: c.name.toUpperCase() }); a.nCombo = (a.nCombo || 0) + 1;
+    return c.x;
+  };
   const act = (a: Fighter, d: Fighter, m: Played, force = false) => {
     if (a.hp <= 0 && !force) return;
     switch (m) {
-      case 'quick': hit(a, d, 0.8, m); break;
-      case 'heavy': hit(a, d, 1.8, m); break;
-      case 'feint': hit(a, d, 0.5, m); break;
+      case 'quick': hit(a, d, 0.8 * combo(a, m), m); break;
+      case 'heavy': hit(a, d, 1.8 * combo(a, m), m); break;
+      case 'feint': hit(a, d, 0.5 * combo(a, m), m); break;
       case 'guard': break;
       case 'dodge': break;
       case 'sig': {
@@ -308,6 +393,7 @@ export function resolveTurn(A: Fighter, Bf: Fighter, pa: Move, pb: Move, rng: ()
     f.en = Math.min(EN_MAX, f.en + EN_GAIN + (heat > 1 ? 1 : 0));
     if (f.rattled) f.rattled--;
     f.hist = [...f.hist, m].slice(-3);
+    f.uses = { ...(f.uses || {}), [m]: (f.uses?.[m] || 0) + 1 };
   }
   return { a: ma, b: mb, aObeyed: oa, bObeyed: ob, log, dmgA: dealt.A, dmgB: dealt.B, fx };
 }

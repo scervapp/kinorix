@@ -10,6 +10,7 @@ import { ic, iconize } from './icons';
 import * as fx from './fx';
 import { bubbleHtml } from './bubble';
 import * as keeper from './keeper';
+import { BEATS as MOVE_BEATS, COMBOS, TELL_TEXT, TELL_MOVES } from '../game/fight';
 import * as press from './press';
 import * as drills from './drills';
 import { STATS, STAT_NAME, STAT_ICON, STAT_DESC, statsOf, budget, total, shown, statMult } from '../game/stats';
@@ -355,7 +356,7 @@ function renderCoins() {
 let TAB = localStorage.getItem('kinorix-tab') || 'home';
 let FIGHT = null, QUEUE = null, TOUR = null, TENTER = false, TLAST = 0;
 const FT = { id: null, shownTurn: 0, waitUntil: 0, revealUntil: 0, reveal: null, prev: null, deadline: 0, start: 0, oppLockAt: null, locked: null, lastPoll: 0, polling: false };
-const MOVE_TIP = { finish: 'Unstoppable: can\'t be dodged, pierces guard.', quick: 'Fast light hit. Beats Dodge, blocked by Guard.', heavy: 'Big hit that lands last. Beats Quick and Feint, dodged by Dodge.', feint: 'Breaks a Guard and staggers. Loses to Quick and Dodge.', guard: 'Blocks Quick, halves Heavy, +1 energy. Broken by Feint.', dodge: 'Avoids Heavy and Feint. Caught by Quick. Not twice in a row.' };
+const MOVE_TIP = { finish: 'Unstoppable: can\'t be dodged, pierces guard.', quick: 'Fast light hit. Interrupts Heavy, catches Dodge. Blocked by Guard, baited by Feint.', heavy: 'Big hit. Smashes Guard, outweighs Feint. Interrupted by Quick, dodged by Dodge.', feint: 'Breaks Guard, baits Quick into missing. Loses to Heavy and Dodge.', guard: 'Blocks Quick, +1 energy, wins the stand-off with Dodge. Smashed by Heavy, broken by Feint.', dodge: 'Slips Heavy and Feint. Caught by Quick. Not twice in a row.' }
 /** Clash (Karl's pick, after the cartoon cloud was too cartoony): on a turn where someone attacks, both Kinos vanish into one elemental VFX clash
  *  for CLOUD_S seconds, then it clears to the result. Finishers skip it so they keep their hero moment. */
 const CLOUD_S = 1.1;
@@ -521,13 +522,15 @@ function fightPanel(b, p) {
   const tag = b.kind === 'tourney' ? '<span class="deathtag">Death match</span> ' : b.kind === 'friend' ? '<span class="friendtag">Friendly</span> ' : '';
   // One bold clue per turn instead of paragraphs: the most useful thing to look at right now.
   const big = b.kind === 'ranked' || b.kind === 'tourney';
-  const read = `<p class="ftip">${fightTip(b)}</p>${b.turn <= 1 ? (big ? taleOfTape(b) : '') + fightRibbons(b.me, o) : ''}`;
+  const read = `${b.tell && ph !== 'reveal' ? `<p class="ftell"><b>Tell</b> ${esc(o.name)} ${esc(TELL_TEXT[b.tell] || '')}</p>` : ''}<p class="ftip">${fightTip(b)}</p>${b.turn <= 1 ? (big ? taleOfTape(b) : '') + fightRibbons(b.me, o) : ''}`;
   const rv = R && (ph === 'reveal' || ph === 'over') ? `<div class="reveal">${R.log.slice(0, 4).map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
   if (ph === 'over') return `${rv}<div class="confirm"><h3>${b.over === 'win' ? `${esc(p.name)} wins!` : b.over === 'dead' ? `${esc(b.me.name)} has fallen` : b.soft ? `${esc(b.me.name)} is worn out` : `${esc(b.me.name)} is knocked out`}</h3>${rewardChips(b)}<p>${esc(b.result || '')}</p><div class="actions"><button class="btn" data-act="home">Back to the meadow</button></div></div>`;
   if (ph === 'reveal') return `<p class="note fline">${tag}${turn}</p>${rv}`;
   if (ph === 'wait') return `<p class="note fline">${tag}${turn}</p><div class="confirm"><h3>Locked in${FT.locked && FT.locked.m !== '?' ? ': ' + esc(moveLabel(b.me, FT.locked.m)) : ''}</h3><p id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</p></div>`;
   const started = Date.now() >= FT.start;
-  return `<div class="fturn">${tag}${turn}<div class="ftimer"><b id="ftimer"></b></div><span id="fsecs"></span><span id="fopp" class="fopp">${oppLocked() ? 'Rival ✔' : 'Rival …'}</span></div>${read}<div class="moves">${b.moves.filter(x => x.m !== 'finish' || !x.why).map(x => { const tip = MOVE_TIP[x.m] || (x.m === 'elder' ? ELD[p.sp][1] : x.m === 'finish' ? 'Unstoppable: can\'t be dodged, pierces guard.' : POW[powKey(p)]?.[1] || ''), wait = x.why && /Ready in (\d+)/.exec(x.why)?.[1]; return `<button class="move${x.m === 'finish' ? ' finish' : ''}${!x.why && MOVE_BEATS[x.m]?.includes(o.hist?.[o.hist.length - 1]) ? ' good' : ''}" data-move="${x.m}" ${x.why || !started ? 'disabled' : ''} title="${esc(`${x.name}: ${tip}${x.cost ? ` (${x.cost} energy)` : ''}${x.why ? ' · ' + x.why : ''}`)}" aria-label="${esc(`${x.name}, ${x.cost ? x.cost + ' energy' : 'free'}${x.why ? ', ' + x.why : ''}`)}"><span class="mi" aria-hidden="true">${MOVE_ICON[x.m] || '✨'}</span><span class="mn">${esc(x.name)}</span>${x.cost ? `<i class="mc">${x.cost}</i>` : ''}${wait ? `<i class="mw">${wait}</i>` : ''}</button>`; }).join('')}</div><div class="frow"><details class="fhelp"><summary>How moves work</summary><p>⚡ beats 💨 · 🛡️ blocks ⚡ · 🌀 breaks 🛡️ · 💨 beats 💥 and 🌀 · 💥 beats ⚡ and 🌀. Glowing moves beat the rival's last move. Win 3 turns to unlock a 🔥 finisher.</p></details><button class="giveup" data-fight="forfeit">Give up</button></div>`;
+  // Glow the moves that beat what the rival's body language suggests (or its last move if there's no tell).
+  const hint = b.tell ? TELL_MOVES[b.tell] || [] : [o.hist?.[o.hist.length - 1]];
+  return `<div class="fturn">${tag}${turn}<div class="ftimer"><b id="ftimer"></b></div><span id="fsecs"></span><span id="fopp" class="fopp">${oppLocked() ? 'Rival ✔' : 'Rival …'}</span></div>${read}<div class="moves">${b.moves.filter(x => x.m !== 'finish' || !x.why).map(x => { const tip = MOVE_TIP[x.m] || (x.m === 'elder' ? ELD[p.sp][1] : x.m === 'finish' ? 'Unstoppable: can\'t be dodged, pierces guard.' : POW[powKey(p)]?.[1] || ''), wait = x.why && /Ready in (\d+)/.exec(x.why)?.[1]; return `<button class="move${x.m === 'finish' ? ' finish' : ''}${!x.why && MOVE_BEATS[x.m]?.some(t => hint.includes(t)) ? ' good' : ''}${!x.why && x.combo ? ' combo' : ''}" data-move="${x.m}" ${x.why || !started ? 'disabled' : ''} title="${esc(`${x.name}: ${tip}${x.cost ? ` (${x.cost} energy)` : ''}${x.why ? ' · ' + x.why : ''}`)}" aria-label="${esc(`${x.name}, ${x.cost ? x.cost + ' energy' : 'free'}${x.why ? ', ' + x.why : ''}`)}"><span class="mi" aria-hidden="true">${MOVE_ICON[x.m] || '✨'}</span><span class="mn">${esc(x.name)}</span>${!x.why && x.combo ? `<i class="mk">Combo</i>` : ''}${x.cost ? `<i class="mc">${x.cost}</i>` : ''}${wait ? `<i class="mw">${wait}</i>` : ''}</button>`; }).join('')}</div><div class="frow"><details class="fhelp"><summary>How moves work</summary><p>Every move beats two and loses to two. ⚡ beats 💥 and 💨 · 💥 beats 🛡️ and 🌀 · 🛡️ beats ⚡ and 💨 · 🌀 beats 🛡️ and ⚡ · 💨 beats 💥 and 🌀.</p><p>Watch the rival's body language: it usually shows what's coming, but sly rivals bluff. Glowing moves beat what it's showing.</p><p>Combos: ${Object.values(COMBOS).map(c => `${c.tip} = ${c.name}`).join(' · ')}. The rival can see you set one up.</p><p>Win 3 turns to unlock a 🔥 finisher.</p></details><button class="giveup" data-fight="forfeit">Give up</button></div>`;
 }
 /** Before a ranked or tournament fight: both Kinos' records side by side, like a boxing weigh-in. */
 function taleOfTape(b) {
@@ -560,12 +563,12 @@ function fightTip(b) {
     next === 2 && statMult(o.off || 0, me.def || 0) >= 1.15 && `⚠️ Its Offense beats your Defense: its hits land x${statMult(o.off || 0, me.def || 0).toFixed(1)}. 🛡️ Guard helps.`,
     obey < 80 && next === 2 && `♥ ${me.name} obeys about ${obey}% of the time. Care builds trust.`,
     next >= 6 && `🔥 Sudden heat: every hit lands x${(1 + 0.2 * (next - 5)).toFixed(1)}.`,
+    (() => { const c = Object.entries(COMBOS).find(([, c]) => c.after === last); return c && (c[0] !== 'heavy' || o.en >= 3) && `${o.name} could follow up with ${c[1].name} (${c[1].tip}).`; })(),
     last && `Rival used ${moveLabel(o, last)} last. A glowing move beats it.`,
   ].filter(Boolean);
   return esc(tips[0] || 'Pick a move before the timer runs out.');
 }
 const MOVE_ICON = { quick: '⚡', heavy: '💥', feint: '🌀', guard: '🛡️', dodge: '💨', sig: '✨', elder: '👑', finish: '🔥' };
-const MOVE_BEATS = { quick: ['dodge'], heavy: ['quick', 'feint'], feint: ['guard'], guard: ['quick'], dodge: ['heavy', 'feint'] };
 const ATTACKS = ['quick', 'heavy', 'feint', 'sig', 'elder', 'finish'];
 const EL_FX = { ember: ['#ff7a1a', '#ffd23f'], moss: ['#5fbf4a', '#c8f07a'], pud: ['#3aa0ff', '#b8e6ff'], air: ['#e8eef5', '#9fb4c8'] };
 /** Particles for a signature, elder or finishing move, in the attacker's element colors. */
