@@ -3,7 +3,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { SP, EL, ROLE, REG, POW, ELD, FOODS, QDEF, CGOAL, CMIL, SHOP, GENES, UNL, GLABEL, BEATS, BREED_LVL, SPAR_CAP, MAX_LVL, STUD_FEE, STUD_REWARD, FREE_CHAT_PER_DAY, need, powKey } from '../game/data';
 import { Game, FIRST_STEPS, FIRST_GIFT, inDen, HEARTS, heartsOf, nextHeartAt, RATION_MS, RATION_TO, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
-import { petSvg, eggSvg, backdrop, stagePhoto, stateFilter, fightPhoto, kinoMedia, kinoStill, upgrade3D, grab3D, reuse3D } from './art';
+import { petSvg, eggSvg, backdrop, stagePhoto, stateFilter, fightPhoto, kinoMedia, kinoStill, MEDIA_V, upgrade3D, grab3D, reuse3D } from './art';
 import { closeupRibbons, rackSvg, fightRibbons, badgeShelf, newHonors } from './honors';
 import { audio } from './audio';
 import { ic, iconize } from './icons';
@@ -571,7 +571,7 @@ function burst(sp, side, delay) {
 }
 /** The clash: a pre-rendered Flow VFX clip per element (fire, water, nature, storm on black), screen-blended over
  *  the arena so only the glowing smoke, flames, spray and sparks show. Two different elements mix side by side. */
-const CLASH = sp => `/art/fx/clash-${sp}.mp4`;
+const CLASH = sp => `/art/fx/clash-${sp}.mp4?v=${MEDIA_V}`;
 const warmed = new Set();
 function warmClash(...sps) { for (const sp of sps) if (sp && !warmed.has(sp)) { warmed.add(sp); fetch(CLASH(sp)).catch(() => warmed.delete(sp)); } }
 function brawl(spA, spB, dur) {
