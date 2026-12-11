@@ -44,6 +44,8 @@ export const FIRST_GIFT = 50;
 export const xpTotal = (p: Pet) => { let t = p.xp; for (let l = 1; l < p.lvl; l++) t += need(l); return t; };
 /** Small XP for everyday care, so the bar moves from the very first tap. Limited by food, water and how dirty the Kino is. */
 export const CARE_XP = { feed: 3, water: 2, clean: 2 };
+/** Training mini game payout by stars (0 = failed): stat points and XP. A fail costs only TRAIN_FAIL_EN energy so kids can retry. */
+export const TRAIN_STAT = [0, 1, 1, 2], TRAIN_XP = [2, 10, 14, 20], TRAIN_FAIL_EN = 8;
 /** Hearts: losing a spar or wild fight costs one instead of a knockout. Only a loss with none left knocks the Kino out. */
 export const HEARTS = 6, HEART_MS = 15 * 60000;
 /** Hearts right now, counting the ones that refilled since they were last spent. */
@@ -887,10 +889,17 @@ export class Game {
         if (p.koUntil > this.now) return void this.say(`${p.name} is knocked out and sleeping it off.`);
         if (p.energy < 25) return void this.say(`${p.name} needs rest before training.`);
         const drill: StatKey = ['off', 'def', 'agi'].includes(a.drill) ? a.drill : 'off';
-        p.energy -= 25; this.prog('train'); p.mood = clamp(p.mood - 5); p.bold = clamp(p.bold + (drill === 'off' ? 2 : 1)); p.play = clamp(p.play - 1); p.power++; p.care.fierce += 1.5;
-        const got = gainStat(p, drill, 1); this.addXp(p, 10);
+        // Training is a mini game on the client: 0 stars is a fail, 1-3 a pass. Old clients that send no score count as 1 star.
+        const stars = a.stars == null ? 1 : clamp(Math.floor(Number(a.stars) || 0), 0, 3);
+        if (!stars) {
+          p.energy -= TRAIN_FAIL_EN; p.mood = clamp(p.mood - 2); this.addXp(p, 2);
+          return void this.say(pick(['*huff* Again! I almost had it!', 'One more try?', '*shakes it off* Let\'s go again!']), 3500);
+        }
+        p.energy -= 25; this.prog('train'); p.mood = clamp(p.mood - 5 + stars * 2); p.bold = clamp(p.bold + (drill === 'off' ? 2 : 1)); p.play = clamp(p.play - 1); p.power++; p.care.fierce += 1.5;
+        const got = gainStat(p, drill, TRAIN_STAT[stars]); this.addXp(p, TRAIN_XP[stars]);
         const lines: Record<string, string[]> = { off: ['Hyah! Stronger!', '*pants* One more set.', 'I can feel it working.'], def: ['*braces* Hit me, I can take it!', 'Nothing gets through!', '*plants its feet*'], agi: ['*zips left, right, left*', 'Too slow!', '*darts around the posts*'] };
-        this.say(got ? pick(lines[drill]) : `${pick(lines[drill])} (Stat points are full for level ${p.lvl}. Level up to grow more.)`, got ? 4000 : 6000); this.gainP(1); return;
+        const line = stars === 3 ? pick(['PERFECT! Did you see that?!', '*glowing* That was my best ever!', 'Three stars! Again, again!']) : pick(lines[drill]);
+        this.say(got ? line : `${line} (Stat points are full for level ${p.lvl}. Level up to grow more.)`, got ? 4000 : 6000); this.gainP(1); return;
       }
       case 'spar': {
         const why = this.cantFight(p); if (why) return void this.say(why);

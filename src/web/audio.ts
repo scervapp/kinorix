@@ -413,6 +413,13 @@ export const audio = {
     buzz([20, 60, 20, 60, 80]);
   },
   keeper(kind) { if (!ready()) return; SFX.levelup(); if (kind === 'rank') { setTimeout(() => SFX.buy(), 500); buzz([40, 60, 40, 60, 120]); } },
+  // Training mini games (drills.ts): short reactive sounds for each tap, and a result sting.
+  drillSfx(k) {
+    if (!ready()) return;
+    const m = { tick: () => SFX.tick(false), go: () => SFX.whoosh(0), hit: () => SFX.hit(0, true, true), block: () => SFX.block(0), dodge: () => SFX.dodge(rnd(-0.5, 0.5)), miss: () => SFX.hit(0, false, false), whiff: () => SFX.tap(),
+      pass: () => chime(T(), [72, 76, 79], { gap: 0.08, vol: 0.14, dur: 0.5 }), perfect: () => SFX.levelup(), fail: () => SFX.error() };
+    m[k]?.();
+  },
   press() { if (ready()) SFX.tap(); },
   hapticsOn: () => PREFS.on && PREFS.buzz,
   lock() { if (ready()) SFX.lock(); },
