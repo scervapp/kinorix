@@ -11,6 +11,7 @@ import * as fx from './fx';
 import { bubbleHtml } from './bubble';
 import * as keeper from './keeper';
 import { BEATS as MOVE_BEATS, COMBOS, TELL_TEXT, TELL_MOVES } from '../game/fight';
+import * as press from './press';
 import { STATS, STAT_NAME, STAT_ICON, STAT_DESC, statsOf, budget, total, shown, statMult } from '../game/stats';
 
 const $ = id => document.getElementById(id);
@@ -50,11 +51,13 @@ async function api(path, body, retried = false) {
   if (d.msg) say(d.msg, d.msgMs);
   return d;
 }
+let LASTTAP = null;
 async function act(k, a = {}) {
   if (busy && k !== 'move') return;
   busy = true;
+  const unbusy = press.busy(LASTTAP); LASTTAP = null;
   const before = S && S.pet ? snapPet(S.pet) : null;
-  try { await api('act', { k, a }); audio.action(k, S); } catch { /* toast shown */ } finally { busy = false; }
+  try { await api('act', { k, a }); audio.action(k, S); } catch { /* toast shown */ } finally { busy = false; unbusy(); }
   if (before && S.pet && S.pet.id === before.id && GAIN_ACTS.includes(k)) floatGains(before, S.pet);
   if (before && S.pet && S.pet.id === before.id && GAIN_ACTS.includes(k)) fx.care(k);
   if (!S.ageOk) return showSetup();
@@ -942,6 +945,7 @@ async function friendClick(k, id) {
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-tab],[data-act],[data-ui],[data-move],[data-fight],[data-tour],[data-pick],[data-breed],[data-hatchegg],[data-switch],[data-food],[data-drill],[data-buy],[data-pack],[data-claimq],[data-claimc],[data-warm],[data-region],[data-board],[data-band],[data-fr]');
   if (!t || !S) return;
+  LASTTAP = t; setTimeout(() => { if (LASTTAP === t) LASTTAP = null; }, 0);
   const d = t.dataset;
   if (d.tab) { setTab(d.tab); if (d.to) $(d.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (d.fr) return friendClick(d.fr, d.id || '');
@@ -1010,6 +1014,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferr
 $('installBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('installBtn').hidden = true; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
 
+press.init({ sound: () => audio.press(), hapticsOn: () => audio.hapticsOn() });
 keeper.init({ act, now, state: () => S, sound: k => audio.keeper(k), fx: () => {}, get: id => api('keeper', { id }), still: k => kinoStill(k), kind: k => speciesName(k), myId: () => 'me' });
 { // ?friend=CODE invite links: remember the code through sign-up, then add the friend once in the game.
   const u = new URL(location.href), fc = u.searchParams.get('friend');
