@@ -2,7 +2,7 @@
 // Kinorix web client. It shows state and sends intents; the server decides every outcome.
 import { createClient } from '@supabase/supabase-js';
 import { SP, EL, ROLE, REG, POW, ELD, FOODS, QDEF, CGOAL, CMIL, SHOP, GENES, UNL, GLABEL, BEATS, BREED_LVL, SPAR_CAP, MAX_LVL, STUD_FEE, STUD_REWARD, FREE_CHAT_PER_DAY, need, powKey } from '../game/data';
-import { Game, inDen, HEARTS, heartsOf, nextHeartAt, RATION_MS, RATION_TO, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
+import { Game, FIRST_STEPS, FIRST_GIFT, inDen, HEARTS, heartsOf, nextHeartAt, RATION_MS, RATION_TO, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
 import { petSvg, eggSvg, backdrop, stagePhoto, stateFilter, fightPhoto, kinoMedia, kinoStill, upgrade3D, grab3D, reuse3D } from './art';
 import { closeupRibbons, rackSvg, fightRibbons, badgeShelf, newHonors } from './honors';
 import { audio } from './audio';
@@ -43,6 +43,7 @@ async function api(path, body, retried = false) {
   if ('fight' in d) setFight(d.fight);
   if ('queue' in d) QUEUE = d.queue || null;
   if (d.tourney) { TOUR = d.tourney; TLAST = Date.now(); }
+  if (d.friends) gotFriends(d.friends);
   if (d.error) toast(d.error);
   if (d.msg) say(d.msg, d.msgMs);
   return d;
@@ -57,6 +58,61 @@ async function act(k, a = {}) {
   if (!S.ageOk) return showSetup();
   render();
 }
+/* ---------------- first minute: hatch moment and First Steps ---------------- */
+const EGG_TINT = { ember: '#FF8A3D', moss: '#6DBB5A', pud: '#56C8F5', air: '#C9D4FF' };
+let HATCH = null; // { n: taps so far, sp, name } while the keeper is cracking their first egg
+function startHatch() {
+  HATCH = { n: 0, sp: pickSp, name: ($('petname')?.value || '').trim() };
+  sceneKey = ''; renderScreen(); audio.action?.('play', S);
+}
+async function tapEgg() {
+  if (!HATCH || busy) return;
+  HATCH.n++; sceneKey = ''; renderScreen();
+  if (navigator.vibrate) navigator.vibrate(HATCH.n >= 3 ? [30, 40, 60] : 20);
+  if (HATCH.n < 3) return;
+  const h = HATCH; HATCH = null; sceneKey = '';
+  await act('hatch', { sp: h.sp, name: h.name });
+  fx.studio(h.sp, true); setTimeout(() => fx.levelUp(true), 60);
+}
+const STEP_TXT = { feed: n => `Feed ${n}`, play: n => `Play with ${n}`, spar: n => `Try a first spar (it's safe)` };
+const STEP_GO = { feed: 'data-ui="feed"', play: 'data-act="play"', spar: 'data-act="spar"' }, STEP_BTN = { feed: 'Feed', play: 'Play', spar: 'Spar' };
+const STEP_SEL = { feed: '[data-ui="feed"]', play: '[data-act="play"]', spar: '#sparb' };
+let firstSeen = +(localStorage.getItem('kinorix-first-seen') || 0);
+/** The First Steps card on Home and the glow on the button it points at. */
+function renderFirst(p) {
+  const F = S.first, el = $('fsteps'); if (!el) return;
+  document.querySelectorAll('#acts .guide').forEach(b => b.classList.remove('guide'));
+  const recent = F && F.done && now() - F.done < 10 * 60e3;
+  if (!F || (F.done && !recent)) { el.hidden = true; return; }
+  el.hidden = false;
+  const dots = FIRST_STEPS.map((_, i) => `<i class="${i < F.i ? 'on' : i === F.i ? 'now' : ''}"></i>`).join('');
+  if (F.done) el.dataset.k = 'done', el.innerHTML = `<div class="fs-head"><b>First steps complete</b><span class="fs-dots">${dots}</span></div><p>Welcome gift: <b class="fs-coin">+${FIRST_GIFT} coins</b>. Daily tasks in More pay out every day.</p>`;
+  else {
+    const st = FIRST_STEPS[F.i], last = F.i === FIRST_STEPS.length - 1, pay = [st.coins && `+${st.coins} coins`, st.xp && `+${st.xp} XP`, last && 'welcome gift'].filter(Boolean).join(' · ');
+    const k = `${F.i}`; if (el.dataset.k !== k) { el.dataset.k = k; el.innerHTML = `<div class="fs-body"><div class="fs-head"><b>First steps ${F.i + 1}/${FIRST_STEPS.length}</b><span class="fs-dots">${dots}</span></div><p>${esc(STEP_TXT[st.k](p.name))}</p><b class="fs-coin">${pay}</b></div><button class="btn fs-go" ${STEP_GO[st.k]}>${STEP_BTN[st.k]}</button>`; }
+    const b = document.querySelector(STEP_SEL[st.k]); if (b && !B()) b.classList.add('guide');
+  }
+  // A step just paid out: a banner on the Kino screen (the spar step celebrates on the fight result instead).
+  const got = F.got;
+  if (got && got.i > firstSeen) {
+    firstSeen = got.i; localStorage.setItem('kinorix-first-seen', String(got.i));
+    if (!B() && !got.gift) stepBanner(`Step ${got.i} done`, [got.coins && `+${got.coins} coins`, got.xp && `+${got.xp} XP`].filter(Boolean).join('  '));
+  }
+}
+function stepBanner(t, sub) {
+  const scr = $('screen'); if (!scr) return;
+  scr.querySelectorAll('.stepban').forEach(e => e.remove());
+  const e = document.createElement('div'); e.className = 'stepban'; e.innerHTML = `<b>${esc(t)}</b><span>${esc(sub)}</span>`;
+  scr.appendChild(e); setTimeout(() => e.remove(), 2600);
+}
+/** What a finished fight paid, as reward chips. */
+function rewardChips(b) {
+  const g = b.gain; if (!g) return '';
+  const gift = g.first?.gift || 0, coins = g.coins - gift;
+  const chips = [g.xp && `<span class="rw xp">+${g.xp} XP</span>`, coins > 0 && `<span class="rw coin">+${coins} coins</span>`, g.lvl && `<span class="rw lvl">Level ${g.lvl}!</span>`].filter(Boolean).join('');
+  return `<div class="rewards">${chips}</div>${gift ? `<div class="rw gift"><b>First steps complete</b><span>Welcome gift +${gift} coins</span></div>` : ''}`;
+}
+
 /* ---------------- progress feedback: floating gains, XP bar, level-up moment ---------------- */
 const GAIN_ACTS = ['feed', 'water', 'play', 'clean', 'train'];
 const totalXp = p => { let t = p.xp; for (let l = 1; l < p.lvl; l++) t += need(l); return t; };
@@ -182,10 +238,15 @@ function showSignIn(msg = '') {
   };
 }
 async function signOut() { if (sb) await sb.auth.signOut(); else localStorage.removeItem('kinorix-dev-id'); location.reload(); }
+/** A ready-made keeper name, so sign-up is pick-your-birthday and go. */
+function keeperName() {
+  const a = ['Swift', 'Bright', 'Bold', 'Brave', 'Quiet', 'Lucky', 'Ember', 'Storm', 'Mossy', 'Tidal', 'Clever', 'Wild'], b = ['Fox', 'Otter', 'Hawk', 'Wolf', 'Finch', 'Lynx', 'Heron', 'Badger', 'Wren', 'Hare'];
+  return a[(Math.random() * a.length) | 0] + b[(Math.random() * b.length) | 0] + (10 + ((Math.random() * 90) | 0));
+}
 function showSetup() {
   $('game').hidden = true; const g = $('gate'); g.hidden = false;
   g.innerHTML = `<h1>Welcome, keeper</h1><p>One quick step before your egg hatches.</p>
-  <form id="setup"><div class="row"><input type="text" id="kname" maxlength="20" placeholder="Your keeper name (other players see it)" required></div>
+  <form id="setup"><div class="row"><label class="note" for="kname">Keeper name (other players see it, change it any time)</label><input type="text" id="kname" maxlength="20" value="${esc(keeperName())}" placeholder="Your keeper name" required></div>
   <div class="row" style="gap:10px"><label class="note sel">Birth month<select id="bm" required><option value="">Month</option>${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((m, i) => `<option value="${i + 1}">${m}</option>`).join('')}</select></label><label class="note sel">Birth year<select id="by" required><option value="">Year</option>${Array.from({ length: 100 }, (_, i) => new Date().getFullYear() - i).map(y => `<option>${y}</option>`).join('')}</select></label></div>
   <label class="chk"><input type="checkbox" id="terms" required> I agree to the <a href="/terms.html" target="_blank">terms</a> and <a href="/privacy.html" target="_blank">privacy policy</a>. If I am under 18, a parent or guardian has said I can play.</label>
   <p class="note">Kinos in Kinorix can die for good from neglect, or in the opt-in weekend tournament. Kino chat is written by AI.</p>
@@ -207,6 +268,9 @@ async function start() {
   $('aiNote').textContent = CFG.ai ? `Replies come from Claude, using your Kino's personality, mood and memories. ${FREE_CHAT_PER_DAY} free messages a day.` : 'Kino AI is not switched on for this server yet, so your Kino uses simple lines.';
   sceneKey = ''; $('below').dataset.mode = ''; setTab(TAB); render();
   api('tourney').then(renderTourney).catch(() => {});
+  loadFriends(true);
+  const inv = localStorage.getItem('kinorix-friend');
+  if (inv) { localStorage.removeItem('kinorix-friend'); setTab('more'); api('friends', { k: 'add', code: inv }).then(() => { renderFriends(); render(); }).catch(() => {}); }
   loadPay();
   if (!window.__loop) {
     window.__loop = 1;
@@ -219,6 +283,7 @@ async function start() {
       watchLevel(); renderScreen(); renderBelow(); renderHud(); audio.watch(S, FIGHT, QUEUE); if (++n % 5 === 0) renderSide();
       if (n % 60 === 0 && !busy) api('state').then(render).catch(() => {});
       if (Date.now() > bubbleT) $('bubble')?.classList.remove('on');
+      if (!document.hidden && n % (FRPING?.out && !FRPING.out.declined ? 2 : 5) === 0) pingFriends();
       if (n % 15 === 0) askForNeeds();
     }, 1000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) api('state').then(render).catch(() => {}); });
@@ -353,7 +418,7 @@ function say(t, ms = 4000, em = '') { bubbleTxt = t; bubbleEm = em; bubbleT = Da
 
 function renderScreen() {
   const p = S.pet, el = $('screen'), b = B(); let key, html;
-  if (!p) { key = 'egg'; html = `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice">${backdrop()}<ellipse cx="200" cy="232" rx="44" ry="8" fill="#000" opacity=".16"/><g class="bob"><path d="M200 120C232 120 246 170 246 196C246 222 226 234 200 234S154 222 154 196C154 170 168 120 200 120Z" fill="#fff6e6" stroke="#36194a" stroke-width="3"/><path d="M166 182l14-10 12 10 12-10 12 10 12-10 14 10" stroke="#ffc83d" stroke-width="6" fill="none" stroke-linejoin="round"/><circle cx="184" cy="208" r="6" fill="#ff8fb1"/><circle cx="216" cy="150" r="5" fill="#6dbb5a"/></g></svg><div class="hud"><span class="tag">Choose an egg below</span></div>`; }
+  if (!p) { const n = HATCH ? HATCH.n : -1, tint = EGG_TINT[pickSp] || EGG_TINT.ember; key = 'egg' + n + pickSp; html = `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice" class="eggscene${n >= 0 ? ' cracking' : ''}" data-hatchtap="1">${backdrop()}<ellipse cx="200" cy="232" rx="44" ry="8" fill="#000" opacity=".16"/><radialGradient id="eglow"><stop offset="0" stop-color="${tint}" stop-opacity=".55"/><stop offset="1" stop-color="${tint}" stop-opacity="0"/></radialGradient><circle cx="200" cy="180" r="${n >= 0 ? 70 + n * 22 : 64}" fill="url(#eglow)"/><g class="${n >= 0 ? `eggshake s${n}` : 'bob'}"><path d="M200 120C232 120 246 170 246 196C246 222 226 234 200 234S154 222 154 196C154 170 168 120 200 120Z" fill="#fff6e6" stroke="#36194a" stroke-width="3"/><path d="M166 182l14-10 12 10 12-10 12 10 12-10 14 10" stroke="#ffc83d" stroke-width="6" fill="none" stroke-linejoin="round"/><circle cx="184" cy="208" r="6" fill="#ff8fb1"/><circle cx="216" cy="150" r="5" fill="#6dbb5a"/>${n >= 1 ? '<path d="M200 122l-6 16 9 8-7 14" stroke="#36194a" stroke-width="3" fill="none" stroke-linejoin="round"/>' : ''}${n >= 2 ? '<path d="M160 190l14 4 6-9 10 7 9-5" stroke="#36194a" stroke-width="3" fill="none" stroke-linejoin="round"/><path d="M236 166l-10 6 4 10-8 6" stroke="#36194a" stroke-width="3" fill="none" stroke-linejoin="round"/>' : ''}</g></svg><div class="hud"><span class="tag">${n >= 0 ? `Tap the egg! ${3 - n}` : 'Pick a Kino, then hatch'}</span></div>`; }
   else if (b) {
     const o = b.opp, ph = phase(), mh = shownHp('me'), oh = shownHp('opp'), done = b.over && ph === 'over';
     key = ['b', b.id, ph, mh, oh, b.over, b.me.burn, b.opp.burn, b.me.poison, b.opp.poison, b.me.root, b.opp.root, b.me.stagger, b.opp.stagger, b.me.en, o.en, b.me.focus, o.focus].join();
@@ -400,9 +465,10 @@ const ICONS = [
 ];
 function renderBelow() {
   const p = S.pet, el = $('below'), b = B();
-  const mode = !p ? 'hatch' : b ? ['battle', b.id, b.turn, phase(), b.over, FT.locked ? 1 : 0].join() : QUEUE ? 'queue' + Math.floor((QUEUE.since + Date.now() - FT.lastPoll) / 1000) : p.status === 'gone' ? 'gone' + p.searches : p.status !== 'alive' ? 'over' + S.roster.length : REGPICK ? 'reg' + plevel(S) + '-' + (p.energy >= 15) : BREED ? 'breed' + S.coins + (S.offers?.at || '') : FOOD ? 'food' + FOODS.map(f => S.inv[f]).join() : TRAIN ? 'train' + (p.energy >= 25) + total(p) : 'alive';
+  const mode = !p ? (HATCH ? 'cracking' : 'hatch') : b ? ['battle', b.id, b.turn, phase(), b.over, FT.locked ? 1 : 0].join() : QUEUE ? 'queue' + Math.floor((QUEUE.since + Date.now() - FT.lastPoll) / 1000) : p.status === 'gone' ? 'gone' + p.searches : p.status !== 'alive' ? 'over' + S.roster.length : REGPICK ? 'reg' + plevel(S) + '-' + (p.energy >= 15) : BREED ? 'breed' + S.coins + (S.offers?.at || '') : FOOD ? 'food' + FOODS.map(f => S.inv[f]).join() : TRAIN ? 'train' + (p.energy >= 25) + total(p) : 'alive';
   const fresh = el.dataset.mode !== mode; el.dataset.mode = mode;
   if (mode === 'hatch') { if (fresh) el.innerHTML = `<div class="hatch"><div class="picks">${Object.keys(SP).map(k => `<button class="pick" data-pick="${k}" aria-pressed="${k === pickSp}"><svg viewBox="0 10 200 185">${petSvg(k, 0, null, { mood: 70, energy: 80, clean: 100, health: 100 })}</svg><b>${SP[k].n}</b><small>${EL[k]} · ${ROLE[k].n} · ${POW[k + ':base'][0]}</small><small>${SP[k].blurb}</small></button>`).join('')}</div><div class="row"><input id="petname" maxlength="20" placeholder="Name your Kino" aria-label="Kino name"><button class="btn" data-act="hatch">Hatch</button></div></div>`; return; }
+  if (mode === 'cracking') { if (fresh) el.innerHTML = `<div class="confirm crackhint"><h3>Your egg is hatching</h3><p>Tap the egg to help it crack open.</p></div>`; return; }
   if (!fresh && mode !== 'alive') return;
   if (TRAIN && !b && p.status === 'alive') { const st = statsOf(p), full = total(p) >= budget(p); el.innerHTML = `<div class="confirm"><h3>How should ${esc(p.name)} train?</h3><p>Each drill costs 25 energy and builds one stat. Stat points: ${shown(total(p))} of ${budget(p)} (3 more every level)${full ? '. <b>Full: level up to grow more.</b>' : '.'}</p><div class="actions">${[['off', 'Strike drill'], ['def', 'Guard drill'], ['agi', 'Agility run']].map(([k, n]) => `<button class="btn" data-drill="${k}" ${p.energy >= 25 ? '' : 'disabled'} title="${esc(STAT_DESC[k])}">${STAT_ICON[k]} ${n} (${STAT_NAME[k]} ${shown(st[k])})</button>`).join('')}<button class="btn alt" data-ui="back">Back</button></div><p class="note">✨ Focus grows from playing, favorite foods and talking with ${esc(p.name)}. Fights grow stats too: clean hits build Offense, blocks build Defense, dodges build Agility.</p></div>`; return; }
   if (FOOD && !b && p.status === 'alive') { const k = p.known || {}; el.innerHTML = `<div class="confirm"><h3>What should ${esc(p.name)} eat?</h3><p>Every Kino has a favorite and a food it hates. Find out by watching how it reacts.</p><div class="actions">${FOODS.map(f => `<button class="btn" data-food="${f}" ${S.inv[f] > 0 ? '' : 'disabled'}>${f} (${S.inv[f] || 0})${k.fav && f === p.fav ? ' (loves)' : k.hate && f === p.hate ? ' (hates)' : ''}</button>`).join('')}<button class="btn alt" data-ui="back">Back</button></div></div>`; return; }
@@ -417,7 +483,7 @@ function renderBelow() {
   if (p.status === 'gone') { el.innerHTML = `<div class="actions"><button class="btn" data-act="search">Search for ${esc(p.name)} (${3 - p.searches} tries left)</button></div>`; return; }
   if (p.status !== 'alive') { const nx = S.roster.find(x => x.status !== 'dead'); el.innerHTML = `<div class="actions"><button class="btn" data-act="again">${nx ? 'Go to ' + esc(nx.name) : 'Hatch a new egg'}</button></div>`; return; }
   const m = [['Hunger', 'hunger', '#ffc83d'], ['Thirst', 'thirst', '#7fd0ff'], ['Mood', 'mood', '#ff8fb1'], ['Energy', 'energy', '#b9a4ff'], ['Health', 'health', '#6dbb5a'], ['Clean', 'clean', '#d9c6ea']];
-  if (fresh) el.innerHTML = `<div class="xprow"><span id="xpl"></span><div class="bar"><b id="xpb"></b></div><span id="xpv"></span></div><div class="strow" id="strow"></div><div class="meters" id="meters">${m.map(([n, k, c]) => `<span>${n}</span><div class="bar"><b id="m-${k}" style="background:${c}"></b></div><span id="v-${k}"></span>`).join('')}</div><div class="icons" id="acts">${ICONS.map(([attr, id, label, svg, cls]) => `<button class="ibtn${cls ? ' ' + cls : ''}" ${attr} ${id ? `id="${id}"` : ''} aria-label="${label}"><span class="ic">${ic(svg)}${id === 'waterb' ? '<i id="watern"></i>' : ''}</span><small>${label}</small></button>`).join('')}</div><div class="actions" id="acts2"><button class="btn alt" id="wakeb" data-act="wake" hidden></button><button class="btn alt" id="rationb" data-act="ration" hidden>Free emergency ration</button><button class="btn alt" id="denb"></button><button class="btn alt" id="breedb" data-act="breedopen"></button><button class="btn alt" id="studb" data-act="stud" hidden></button><button class="btn" id="honorb" data-act="honor" hidden>Honor as a legend</button></div><p class="stat" id="stat"></p>`;
+  if (fresh) el.innerHTML = `<div class="fsteps" id="fsteps" hidden></div><div class="xprow"><span id="xpl"></span><div class="bar"><b id="xpb"></b></div><span id="xpv"></span></div><div class="strow" id="strow"></div><div class="meters" id="meters">${m.map(([n, k, c]) => `<span>${n}</span><div class="bar"><b id="m-${k}" style="background:${c}"></b></div><span id="v-${k}"></span>`).join('')}</div><div class="icons" id="acts">${ICONS.map(([attr, id, label, svg, cls]) => `<button class="ibtn${cls ? ' ' + cls : ''}" ${attr} ${id ? `id="${id}"` : ''} aria-label="${label}"><span class="ic">${ic(svg)}${id === 'waterb' ? '<i id="watern"></i>' : ''}</span><small>${label}</small></button>`).join('')}</div><div class="actions" id="acts2"><button class="btn alt" id="wakeb" data-act="wake" hidden></button><button class="btn alt" id="rationb" data-act="ration" hidden>Free emergency ration</button><button class="btn alt" id="denb"></button><button class="btn alt" id="breedb" data-act="breedopen"></button><button class="btn alt" id="studb" data-act="stud" hidden></button><button class="btn" id="honorb" data-act="honor" hidden>Honor as a legend</button></div><p class="stat" id="stat"></p>`;
   for (const [, k, c] of m) { const v = Math.round(p[k]); $('m-' + k).style.width = v + '%'; $('m-' + k).style.background = v < 20 ? '#e5484d' : c; $('v-' + k).textContent = v; }
   $('watern').textContent = S.inv.Water || 0;
   const top = p.lvl >= MAX_LVL, capped = !top && p.lvl >= SPAR_CAP;
@@ -435,6 +501,7 @@ function renderBelow() {
   for (const id of ['sparb', 'forageb', 'rankedb', 'trainb']) if (den) $(id).disabled = true;
   $('breedb').textContent = p.lvl >= BREED_LVL ? (p.rest > 0 ? `Resting ${Math.ceil(p.rest / 60)}h` : 'Breed') : 'Breed: unlocks at Lv 20'; $('breedb').disabled = p.lvl < BREED_LVL || p.rest > 0; $('breedb').hidden = p.lvl < BREED_LVL;
   $('studb').hidden = p.lvl < BREED_LVL; $('studb').textContent = p.stud ? 'Open to other keepers: on' : 'Open to other keepers: off'; $('studb').dataset.on = p.stud ? '0' : '1';
+  renderFirst(p);
   $('stat').textContent = [heartLine(p), 'Next: ' + nextMilestone(p).replace(': ', ', '), `Gen ${p.gen || 1} of the ${p.line || p.name} line`, p.wounds ? `${p.wounds} wound${p.wounds > 1 ? 's' : ''}` : '', p.rest > 0 ? `resting ${Math.ceil(p.rest / 60)}h` : '', ko ? `knocked out, wakes in ${Math.floor(Math.ceil(koLeft / 6e4) / 60)}h ${Math.ceil(koLeft / 6e4) % 60}m` : '', p.ancestor ? `spirit of ${p.ancestor}` : ''].filter(Boolean).join(' · ');
 }
 
@@ -446,12 +513,12 @@ function fightGauges(c, col, rival = false) {
 function fightPanel(b, p) {
   const ph = phase(), R = FT.reveal, o = b.opp;
   const turn = `<b>Turn ${Math.min(b.turn, b.maxTurns || 12)} of ${b.maxTurns || 12}</b>`;
-  const tag = b.kind === 'tourney' ? '<span class="deathtag">Death match</span> ' : '';
+  const tag = b.kind === 'tourney' ? '<span class="deathtag">Death match</span> ' : b.kind === 'friend' ? '<span class="friendtag">Friendly</span> ' : '';
   // One bold clue per turn instead of paragraphs: the most useful thing to look at right now.
   const big = b.kind === 'ranked' || b.kind === 'tourney';
   const read = `<p class="ftip">${fightTip(b)}</p>${b.turn <= 1 ? (big ? taleOfTape(b) : '') + fightRibbons(b.me, o) : ''}`;
   const rv = R && (ph === 'reveal' || ph === 'over') ? `<div class="reveal">${R.log.slice(0, 4).map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
-  if (ph === 'over') return `${rv}<div class="confirm"><h3>${b.over === 'win' ? `${esc(p.name)} wins!` : b.over === 'dead' ? `${esc(b.me.name)} has fallen` : b.soft ? `${esc(b.me.name)} is worn out` : `${esc(b.me.name)} is knocked out`}</h3><p>${esc(b.result || '')}</p><div class="actions"><button class="btn" data-act="home">Back to the meadow</button></div></div>`;
+  if (ph === 'over') return `${rv}<div class="confirm"><h3>${b.over === 'win' ? `${esc(p.name)} wins!` : b.over === 'dead' ? `${esc(b.me.name)} has fallen` : b.soft ? `${esc(b.me.name)} is worn out` : `${esc(b.me.name)} is knocked out`}</h3>${rewardChips(b)}<p>${esc(b.result || '')}</p><div class="actions"><button class="btn" data-act="home">Back to the meadow</button></div></div>`;
   if (ph === 'reveal') return `<p class="note fline">${tag}${turn}</p>${rv}`;
   if (ph === 'wait') return `<p class="note fline">${tag}${turn}</p><div class="confirm"><h3>Locked in${FT.locked && FT.locked.m !== '?' ? ': ' + esc(moveLabel(b.me, FT.locked.m)) : ''}</h3><p id="fopp">${oppLocked() ? 'Rival locked in' : 'Rival is choosing…'}</p></div>`;
   const started = Date.now() >= FT.start;
@@ -766,7 +833,7 @@ function renderHud() {
   const mn = TOUR?.mine, open = mn && (mn.st === 'open' || mn.st === 'live');
   $('hudTour').hidden = !open; if (open) $('hudTour').textContent = mn.st === 'live' ? 'Fighting' : mn.ready ? 'Waiting…' : 'Fight now!';
   const q = S.q || { list: [] };
-  badge('more', q.list.filter(x => x.n >= x.goal && !x.claimed).length);
+  badge('more', q.list.filter(x => x.n >= x.goal && !x.claimed).length + (FRPING?.invite ? 1 : 0));
   badge('kinos', S.eggs.filter(e => e.hatchIn <= 0).length + (S.comeback > 0 ? 1 : 0) + S.roster.filter(x => needsOf(x).length).length);
   badge('fight', open && !mn.ready ? 1 : 0);
   const fh = $('fightHub'), p = S.pet;
@@ -775,24 +842,109 @@ function renderHud() {
     const key = [dis, p.energy >= 20, p.energy >= 15, p.name, !!FIGHT].join();
     if (fh.dataset.k !== key) {
       fh.dataset.k = key;
-      fh.innerHTML = `<h2>Fight</h2><p class="note">${ko ? `${esc(p.name)} is knocked out. Wake it from Home.` : `Each fight costs ${esc(p.name)} 20 energy. ${heartLine(p)}: a lost spar or wild fight costs a heart, and only a loss with no hearts left knocks it out. Ranked losses knock out. Only the weekend tournament can kill.`}</p><div class="hub"><button class="btn risk" data-fight="queue" ${dis || p.energy < 20 || FIGHT ? 'disabled' : ''}>Ranked<small>XP to 50</small></button><button class="btn" data-act="spar" ${dis || p.energy < 20 || FIGHT ? 'disabled' : ''}>Spar<small>XP to 15</small></button><button class="btn" data-ui="forage" ${dis || p.energy < 15 || FIGHT ? 'disabled' : ''}>Forage<small>find food</small></button></div>`;
+      fh.innerHTML = `<h2>Fight</h2><p class="note">${ko ? `${esc(p.name)} is knocked out. Wake it from Home.` : `Each fight costs ${esc(p.name)} 20 energy. ${heartLine(p)}: a lost spar or wild fight costs a heart, and only a loss with no hearts left knocks it out. Ranked losses knock out. Only the weekend tournament can kill.`}</p><div class="hub"><button class="btn risk" data-fight="queue" ${dis || p.energy < 20 || FIGHT ? 'disabled' : ''}>Ranked<small>XP to 50</small></button><button class="btn" data-act="spar" ${dis || p.energy < 20 || FIGHT ? 'disabled' : ''}>Spar<small>XP to 15</small></button><button class="btn" data-ui="forage" ${dis || p.energy < 15 || FIGHT ? 'disabled' : ''}>Forage<small>find food</small></button></div><button class="btn alt fr-hub" data-fr="goto">${ic('addfriend')} Spar a friend<small>&nbsp;· nobody gets hurt</small></button>`;
     }
   }
 }
-function renderHonors() { const el = $('honors'); if (!el) return; const h = badgeShelf(S); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } newHonors(S).slice(0, 4).forEach((t, i) => setTimeout(() => toast(t), i * 1800)); }
-function render() { if (!S) return; watchLevel(); renderKinoBar(); renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); renderHonors(); audio.watch(S, FIGHT, QUEUE); }
+function renderHonors() { const el = $('honors'); if (!el) return; const h = badgeShelf(S); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } if (!S.pet || HATCH || (S.first && !S.first.done)) return; newHonors(S).slice(0, 4).forEach((t, i) => setTimeout(() => toast(t), i * 1800)); }
+function render() { if (!S) return; watchLevel(); renderKinoBar(); renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); renderHonors(); renderInvite(); audio.watch(S, FIGHT, QUEUE); }
 const resetUi = () => { FOOD = TRAIN = REGPICK = BREED = false; };
+
+/* ---------------- friends ---------------- */
+// Friend codes and invite links only (no search, no chat). Friends can visit each other's Kinos,
+// send one free gift a day, and challenge each other to friendly spars that never hurt a Kino.
+let FR = null, FRPING = null, FROPEN = '', FRDEL = '', FRBUSY = false, FRLAST = 0;
+function gotFriends(f) {
+  const wasLive = FRPING?.live;
+  if ('code' in f) FR = f;
+  FRPING = { invite: f.invite, out: f.out, live: f.live };
+  if (FR) { FR.invite = f.invite; FR.out = f.out; }
+  if (f.live && !wasLive && !FIGHT) fightPoll(); // a friend accepted: jump into the fight
+}
+function loadFriends(force = false) {
+  if (!force && Date.now() - FRLAST < 20000) return;
+  FRLAST = Date.now();
+  api('friends').then(() => renderFriends()).catch(() => {});
+}
+function pingFriends() {
+  if (TAB === 'more' && Date.now() - FRLAST > 20000) return loadFriends();
+  api('friends/ping').then(() => { renderInvite(); renderHud(); if (TAB === 'more') renderFriends(); }).catch(() => {});
+}
+const ago = t => { const m = (Date.now() - t) / 6e4; return m < 60 ? Math.max(1, Math.round(m)) + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago'; };
+function friendKino(k) {
+  return `<li class="fr-kino"><img src="${kinoStill(k)}" alt="" loading="lazy"><span><b>${esc(k.name)}</b><small>${esc(speciesName(k))} · Lv ${k.lvl}</small><small>${k.wins || 0}–${k.losses || 0}${k.gen > 1 ? ` · gen ${k.gen}` : ''}</small></span></li>`;
+}
+function renderFriends() {
+  const el = $('friends'); if (!el || !S) return;
+  if (document.activeElement && document.activeElement.id === 'frcode') return;
+  if (!FR) { el.innerHTML = '<h2>Friends</h2><p class="note">Loading…</p>'; return; }
+  const p = S.pet, can = p && p.status === 'alive' && !(p.koUntil > now()) && p.energy >= 20 && !FIGHT;
+  const out = FR.out;
+  const list = FR.friends.map(f => {
+    const top = f.kinos[0], open = FROPEN === f.id;
+    const status = f.online ? '<i class="fr-dot on"></i>Playing now' : f.seen ? `<i class="fr-dot"></i>Seen ${ago(f.seen)}` : '<i class="fr-dot"></i>New friend';
+    const waiting = out && out.to === f.id && !out.declined;
+    return `<li class="fr${open ? ' open' : ''}"><button class="fr-who" data-fr="view" data-id="${f.id}" aria-expanded="${open}">${top ? `<img src="${kinoStill(top)}" alt="">` : `<span class="fr-ph">${ic('kinos')}</span>`}<span><b>${esc(f.name)}</b><small>${status}</small><small>${top ? `${esc(top.name)} · Lv ${top.lvl}` : 'No Kino yet'}</small></span></button>
+      <span class="fr-acts"><button class="btn" data-fr="spar" data-id="${f.id}" ${can && !waiting && top ? '' : 'disabled'}>${ic('spar')}${waiting ? 'Waiting' : 'Spar'}</button><button class="btn alt" data-fr="gift" data-id="${f.id}" ${f.gifted ? 'disabled' : ''}>${ic('gift')}${f.gifted ? 'Sent' : 'Gift'}</button></span>
+      ${open ? `<div class="fr-den"><p class="note">${esc(f.name)}'s Kinos</p>${f.kinos.length ? `<ul class="fr-kinos">${f.kinos.map(friendKino).join('')}</ul>` : '<p class="note">No living Kinos right now.</p>'}<button class="linkbtn" data-fr="unfriend" data-id="${f.id}">${FRDEL === f.id ? 'Tap again to remove this friend' : 'Remove friend'}</button></div>` : ''}</li>`;
+  }).join('');
+  const status = out ? (out.declined ? `<div class="tbox fr-wait">${esc(out.name)} can't spar right now. Try again later.</div>` : `<div class="tbox fr-wait">Waiting for ${esc(out.name)} to accept your friendly spar… <button class="linkbtn" data-fr="cancel">Cancel</button></div>`) : '';
+  el.innerHTML = `<h2>Friends</h2>
+    <div class="fr-code"><span><small>Your friend code</small><b>${esc(FR.code)}</b></span><button class="btn" data-fr="share">${ic('share')} Invite</button><button class="btn alt" data-fr="copy">Copy</button></div>
+    <form class="row fr-add" id="fradd"><input id="frcode" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Friend's code" aria-label="Friend's code"><button class="btn alt" ${FRBUSY ? 'disabled' : ''}>${ic('addfriend')} Add</button></form>
+    ${status}
+    ${FR.friends.length ? `<ul class="fr-list">${list}</ul>` : '<p class="note">No friends yet. Send your invite link to someone you know, or type their code above.</p>'}
+    <p class="note">Friendly spars cost 10 energy and never knock out or hurt a Kino. Each friend can get one free gift from you a day. There's no chat, so only share your code with people you know. <button class="linkbtn" data-fr="newcode">Get a new code</button></p>`;
+  $('fradd').onsubmit = async e => {
+    e.preventDefault(); const code = $('frcode').value.trim(); if (!code || FRBUSY) return;
+    FRBUSY = true; document.activeElement?.blur?.();
+    try { const d = await api('friends', { k: 'add', code }); if (!d.error) $('frcode').value = ''; } catch { /* toast shown */ } finally { FRBUSY = false; }
+    renderFriends(); render();
+  };
+}
+function renderInvite() {
+  let el = $('finvite');
+  const inv = FRPING?.invite;
+  if (!inv) { el?.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'finvite'; el.className = 'finvite'; el.setAttribute('role', 'alertdialog'); document.body.appendChild(el); }
+  const key = inv.from + inv.name;
+  if (el.dataset.k === key) return;
+  el.dataset.k = key;
+  el.innerHTML = `${ic('spar')}<span><b>${esc(inv.name)}</b> wants a friendly spar</span><span class="btns"><button class="btn" data-fr="accept">Fight</button><button class="btn alt" data-fr="decline">Not now</button></span>`;
+}
+async function friendClick(k, id) {
+  if (k === 'goto') { setTab('more'); loadFriends(true); $('friends')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (k === 'view') { FROPEN = FROPEN === id ? '' : id; FRDEL = ''; return renderFriends(); }
+  if (k === 'copy' || k === 'share') {
+    const url = `${location.origin}/?friend=${encodeURIComponent(FR.code.replace('-', ''))}`;
+    const text = `Be my friend on Kinorix! My friend code is ${FR.code}.`;
+    if (k === 'share' && navigator.share) { navigator.share({ title: 'Kinorix', text, url }).catch(() => {}); return; }
+    try { await navigator.clipboard.writeText(k === 'copy' ? FR.code : `${text} ${url}`); toast(k === 'copy' ? 'Code copied' : 'Invite link copied'); } catch { toast(`Your code is ${FR.code}`); }
+    return;
+  }
+  if (k === 'gift') { await act('gift', { id }); return loadFriends(true); }
+  if (k === 'unfriend') {
+    if (FRDEL !== id) { FRDEL = id; return renderFriends(); }
+    FRDEL = ''; FROPEN = ''; await act('unfriend', { id }); return loadFriends(true);
+  }
+  const body = { k: k === 'spar' ? 'challenge' : k, id };
+  if (k === 'accept' || k === 'decline') { $('finvite')?.remove(); FRPING = { ...FRPING, invite: null }; }
+  try { await api('friends', body); } catch { /* toast shown */ }
+  if (k === 'accept') sceneKey = '';
+  renderFriends(); render();
+}
 
 /* ---------------- input ---------------- */
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-tab],[data-act],[data-ui],[data-move],[data-fight],[data-tour],[data-pick],[data-breed],[data-hatchegg],[data-switch],[data-food],[data-drill],[data-buy],[data-pack],[data-claimq],[data-claimc],[data-warm],[data-region],[data-board],[data-band]');
+  const t = e.target.closest('[data-tab],[data-act],[data-ui],[data-move],[data-fight],[data-tour],[data-pick],[data-breed],[data-hatchegg],[data-switch],[data-food],[data-drill],[data-buy],[data-pack],[data-claimq],[data-claimc],[data-warm],[data-region],[data-board],[data-band],[data-fr]');
   if (!t || !S) return;
   const d = t.dataset;
   if (d.tab) { setTab(d.tab); if (d.to) $(d.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (d.fr) return friendClick(d.fr, d.id || '');
   if (d.ui === 'closeup-x') { $('closeup')?.remove(); return; }
   if (d.ui === 'snap') { snapKino(); return; }
   if (d.fight === 'queue' || d.act === 'spar' || d.ui === 'forage' || d.act === 'switch' || (d.switch != null && !d.stay)) setTab('home');
-  if (d.pick) { pickSp = d.pick; document.querySelectorAll('.pick').forEach(x => x.setAttribute('aria-pressed', x.dataset.pick === pickSp)); return; }
+  if (d.pick) { pickSp = d.pick; document.querySelectorAll('.pick').forEach(x => x.setAttribute('aria-pressed', x.dataset.pick === pickSp)); sceneKey = ''; renderScreen(); return; }
   if (d.ui) {
     const u = d.ui; resetUi();
     if (u === 'feed') FOOD = true; else if (u === 'forage') REGPICK = true; else if (u === 'train') TRAIN = true;
@@ -825,7 +977,7 @@ document.addEventListener('click', async e => {
   if (d.breed != null) { resetUi(); return act('breed', { i: +d.breed }); }
   if (d.hatchegg != null) { const i = +d.hatchegg; const name = ($('egg-' + i)?.value || '').trim(); document.activeElement?.blur?.(); sceneKey = ''; return act('hatchEgg', { i, name }); }
   const a = d.act;
-  if (a === 'hatch') { sceneKey = ''; return act('hatch', { sp: pickSp, name: ($('petname')?.value || '').trim() }); }
+  if (a === 'hatch') return startHatch();
   if (a === 'breedopen') { resetUi(); await act('breedopen'); if (S.offers) { BREED = true; renderBelow(); } return; }
   if (a === 'stud') return act('stud', { on: d.on === '1' });
   if (['again', 'home', 'forfeit', 'honor', 'tlvl'].includes(a)) { resetUi(); sceneKey = ''; }
@@ -835,7 +987,7 @@ document.addEventListener('click', async e => {
 /** Springy bounce on the Home Kino (3D only) when it is cared for or tapped. */
 function squashHome(amt = 1) { (document.querySelector('#screen .k3d-host') as any)?.__k3d?.squash(amt); }
 document.addEventListener('pointerdown', e => { const h = (e.target as HTMLElement).closest?.('.closeup .cu-pet'); if (h) (h.querySelector('.k3d-host') as any)?.__k3d?.squash(.8); });
-$('screen').addEventListener('click', () => { if ($('screen').classList.contains('home')) { audio.voice(S?.pet, S?.pet?.mood < 30 ? 'sad' : 'happy'); openCloseup(); } });
+$('screen').addEventListener('click', () => { if (S && !S.pet) { if (HATCH) tapEgg(); else startHatch(); return; } if ($('screen').classList.contains('home')) { audio.voice(S?.pet, S?.pet?.mood < 30 ? 'sad' : 'happy'); openCloseup(); } });
 $('chatform').addEventListener('submit', async e => {
   e.preventDefault();
   const t = $('say').value.trim(); if (!t || !S.pet) return;
@@ -854,4 +1006,8 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferr
 $('installBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('installBtn').hidden = true; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
 
+{ // ?friend=CODE invite links: remember the code through sign-up, then add the friend once in the game.
+  const u = new URL(location.href), fc = u.searchParams.get('friend');
+  if (fc) { localStorage.setItem('kinorix-friend', fc.slice(0, 12)); u.searchParams.delete('friend'); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+}
 boot().catch(e => { console.error(String(e && e.stack)); document.body.insertAdjacentHTML('afterbegin', '<p class="err" style="padding:20px">Kinorix could not reach its server. Refresh to try again.</p>'); });
