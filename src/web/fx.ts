@@ -1,3 +1,4 @@
+import { MEDIA_V } from './art';
 // Visual effects layer for the Home studio: one small 2D canvas on top of the Kino screen.
 // Ambient: dust motes drifting in the spotlight and a few element particles rising off the Kino.
 // Bursts: care actions (crumbs, splash, bubbles, hearts), level-up / evolution (charge, flash, element burst).
@@ -129,7 +130,7 @@ const FX_EL: Record<string, string> = { ember: 'fire', pud: 'water', moss: 'natu
 let activeClip: HTMLVideoElement | null = null;
 function clip(name: string): boolean {
   if (!FX_CLIPS.has(name) || !host) return false;
-  const v = document.createElement('video'); v.className = 'fx-clip'; v.src = `/art/fx/${name}.mp4`;
+  const v = document.createElement('video'); v.className = 'fx-clip'; v.src = `/art/fx/${name}.mp4?v=${MEDIA_V}`;
   v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
   v.onended = v.onerror = () => { v.remove(); if (activeClip === v) activeClip = null; };
   activeClip = v; host.appendChild(v); v.play().catch(() => v.onerror?.(new Event('error')));

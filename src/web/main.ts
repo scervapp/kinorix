@@ -3,12 +3,13 @@
 import { createClient } from '@supabase/supabase-js';
 import { SP, EL, ROLE, REG, POW, ELD, FOODS, QDEF, CGOAL, CMIL, SHOP, GENES, UNL, GLABEL, BEATS, BREED_LVL, SPAR_CAP, MAX_LVL, STUD_FEE, STUD_REWARD, FREE_CHAT_PER_DAY, need, powKey } from '../game/data';
 import { Game, FIRST_STEPS, FIRST_GIFT, inDen, HEARTS, heartsOf, nextHeartAt, RATION_MS, RATION_TO, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
-import { petSvg, eggSvg, backdrop, stagePhoto, stateFilter, fightPhoto, kinoMedia, kinoStill, upgrade3D, grab3D, reuse3D } from './art';
+import { petSvg, eggSvg, backdrop, stagePhoto, stateFilter, fightPhoto, kinoMedia, kinoStill, MEDIA_V, upgrade3D, grab3D, reuse3D } from './art';
 import { closeupRibbons, rackSvg, fightRibbons, badgeShelf, announceHonors } from './honors';
 import { audio } from './audio';
 import { ic, iconize } from './icons';
 import * as fx from './fx';
 import { bubbleHtml } from './bubble';
+import * as keeper from './keeper';
 import { STATS, STAT_NAME, STAT_ICON, STAT_DESC, statsOf, budget, total, shown, statMult } from '../game/stats';
 
 const $ = id => document.getElementById(id);
@@ -472,7 +473,7 @@ function renderBelow() {
   if (!fresh && mode !== 'alive') return;
   if (TRAIN && !b && p.status === 'alive') { const st = statsOf(p), full = total(p) >= budget(p); el.innerHTML = `<div class="confirm"><h3>How should ${esc(p.name)} train?</h3><p>Each drill costs 25 energy and builds one stat. Stat points: ${shown(total(p))} of ${budget(p)} (3 more every level)${full ? '. <b>Full: level up to grow more.</b>' : '.'}</p><div class="actions">${[['off', 'Strike drill'], ['def', 'Guard drill'], ['agi', 'Agility run']].map(([k, n]) => `<button class="btn" data-drill="${k}" ${p.energy >= 25 ? '' : 'disabled'} title="${esc(STAT_DESC[k])}">${STAT_ICON[k]} ${n} (${STAT_NAME[k]} ${shown(st[k])})</button>`).join('')}<button class="btn alt" data-ui="back">Back</button></div><p class="note">✨ Focus grows from playing, favorite foods and talking with ${esc(p.name)}. Fights grow stats too: clean hits build Offense, blocks build Defense, dodges build Agility.</p></div>`; return; }
   if (FOOD && !b && p.status === 'alive') { const k = p.known || {}; el.innerHTML = `<div class="confirm"><h3>What should ${esc(p.name)} eat?</h3><p>Every Kino has a favorite and a food it hates. Find out by watching how it reacts.</p><div class="actions">${FOODS.map(f => `<button class="btn" data-food="${f}" ${S.inv[f] > 0 ? '' : 'disabled'}>${f} (${S.inv[f] || 0})${k.fav && f === p.fav ? ' (loves)' : k.hate && f === p.hate ? ' (hates)' : ''}</button>`).join('')}<button class="btn alt" data-ui="back">Back</button></div></div>`; return; }
-  if (REGPICK && !b && p.status === 'alive') { el.innerHTML = `<div class="confirm"><h3>Where should ${esc(p.name)} forage?</h3><p>Costs 15 energy. Kinos find more and fight 15% harder on their home ground. Wild Kinos may jump out. Everything you find also fills the community pantry.</p><div class="mates">${Object.entries(REG).map(([k, R]) => { const lock = plevel(S) < R.lvl, home = R.home === p.sp; return `<div class="mate"><div><b>${R.n}</b> · home of ${EL[R.home]} pets${home ? ' · <b>home ground</b>' : ''}<br><small>${R.d} Wild fight chance ${Math.round(R.risk * 100)}%.${lock ? ` Opens at player level ${R.lvl}.` : ''}</small></div><button class="btn" data-region="${k}" ${lock || p.energy < 15 ? 'disabled' : ''}>${lock ? 'Locked' : 'Go'}</button></div>`; }).join('')}</div><div class="actions"><button class="btn alt" data-ui="back">Back</button></div></div>`; return; }
+  if (REGPICK && !b && p.status === 'alive') { el.innerHTML = `<div class="confirm"><h3>Where should ${esc(p.name)} forage?</h3><p>Costs 15 energy. Kinos find more and fight 15% harder on their home ground. Wild Kinos may jump out. Everything you find also fills the community pantry.</p><div class="mates">${Object.entries(REG).map(([k, R]) => { const lock = plevel(S) < R.lvl, home = R.home === p.sp; return `<div class="mate"><div><b>${R.n}</b> · home of ${EL[R.home]} pets${home ? ' · <b>home ground</b>' : ''}<br><small>${R.d} Wild fight chance ${Math.round(R.risk * 100)}%.${lock ? ` Opens at keeper level ${R.lvl}.` : ''}</small></div><button class="btn" data-region="${k}" ${lock || p.energy < 15 ? 'disabled' : ''}>${lock ? 'Locked' : 'Go'}</button></div>`; }).join('')}</div><div class="actions"><button class="btn alt" data-ui="back">Back</button></div></div>`; return; }
   if (QUEUE && !b) { const sec = Math.floor(QUEUE.since / 1000) + Math.floor((Date.now() - FT.lastPoll) / 1000); el.innerHTML = `<div class="confirm"><h3>Looking for an opponent…</h3><p>Matching ${esc(p.name)} with a keeper near level ${p.lvl}. ${sec}s</p><div class="actions"><button class="btn alt" data-fight="cancel">Cancel</button></div></div>`; return; }
   if (BREED && !b && p.status === 'alive') {
     const L = S.offers && S.offers.petId === p.id ? S.offers.list : [];
@@ -570,7 +571,7 @@ function burst(sp, side, delay) {
 }
 /** The clash: a pre-rendered Flow VFX clip per element (fire, water, nature, storm on black), screen-blended over
  *  the arena so only the glowing smoke, flames, spray and sparks show. Two different elements mix side by side. */
-const CLASH = sp => `/art/fx/clash-${sp}.mp4`;
+const CLASH = sp => `/art/fx/clash-${sp}.mp4?v=${MEDIA_V}`;
 const warmed = new Set();
 function warmClash(...sps) { for (const sp of sps) if (sp && !warmed.has(sp)) { warmed.add(sp); fetch(CLASH(sp)).catch(() => warmed.delete(sp)); } }
 function brawl(spA, spB, dur) {
@@ -635,11 +636,45 @@ const MOVE_NAMES = { quick: 'Quick strike', heavy: 'Heavy blow', feint: 'Feint',
 const FINISH_NAMES = { ember: 'Blazing Finish', moss: 'Thornquake Finish', pud: 'Tidal Finish', air: 'Tempest Finish' };
 function moveLabel(f, m) { return m === 'sig' ? POW[powKey(f)]?.[0] || 'Signature' : m === 'elder' ? ELD[f.sp]?.[0] || 'Elder power' : m === 'finish' ? FINISH_NAMES[f.sp] || 'Finisher' : MOVE_NAMES[m] || m; }
 
+/** What a Kino needs right now, worst first, using the same lines as the game's warnings. Every Kino's needs tick,
+ *  not just the active one's, so the Kino bar and cards flag the ones you aren't looking at. */
+function needsOf(x) {
+  if (!x || x.status !== 'alive' || inDen(S, Date.now())) return [];
+  return [[x.health < 40, 'sick'], [x.hunger < 20, 'hungry'], [x.thirst < 20, 'thirsty'], [x.mood < 15, 'lonely'], [x.clean < 20, 'dirty']].filter(([on]) => on).map(([, t]) => t);
+}
+
+/* ---------------- Kino bar: the whole family, always in view ----------------
+ * One row of portraits under the app bar on Home, Fight, Kinos and Talk. The active Kino is ringed in gold and named;
+ * tap another to make it active without leaving the screen you're on. Eggs and open slots sit at the end, so a keeper
+ * with one Kino can see there is room for more. Order is by hatch date, so faces don't jump around when you swap. */
+let barKey = '';
+function renderKinoBar() {
+  const el = $('kinobar'), b = B(), busy = !!(b && !b.over), p = S.pet;
+  const show = !!p && TAB !== 'more' && !(busy && TAB === 'home');
+  el.hidden = !show; document.body.classList.toggle('has-kinobar', show);
+  if (!show) { barKey = ''; return; }
+  const kids = [...(p ? [{ x: p, i: -1 }] : []), ...S.roster.map((x, i) => ({ x, i }))].filter(({ x }) => x.status !== 'dead').sort((u, v) => (u.x.born || 0) - (v.x.born || 0));
+  const open = Math.max(0, slots(S) - living(S).length), ready = S.eggs.filter(e => e.hatchIn <= 0).length;
+  const key = [kids.map(({ x, i }) => [x.id, i, x.lvl, x.stage, x.branch, x.status, x.rest > 0, x.wounds, needsOf(x).join('+')].join(':')).join(), open, S.eggs.length, ready, busy, living(S).length, slots(S)].join('|');
+  if (key === barKey) return; barKey = key;
+  const flag = x => x.status !== 'alive' ? 'away' : needsOf(x).length ? 'need' : x.rest > 0 ? 'rest' : x.wounds ? 'hurt' : '';
+  const face = ({ x, i }) => i < 0
+    ? `<span class="kb on" aria-current="true"><span class="kb-pic"><img src="${kinoStill(x)}" alt=""></span><b>${esc(x.name)}</b></span>`
+    : `<button class="kb ${flag(x)}" data-switch="${i}" data-stay="1" ${busy ? 'disabled' : ''} aria-label="Swap to ${esc(x.name)}, level ${x.lvl}${needsOf(x).length ? ', ' + needsOf(x).join(', ') : ''}"><span class="kb-pic"><img src="${kinoStill(x)}" alt=""></span><b>${esc(x.name)}</b></button>`;
+  const eggs = S.eggs.map(e => `<button class="kb egg${e.hatchIn <= 0 ? ' ready' : ''}" data-tab="kinos" data-to="nursery" aria-label="${e.hatchIn <= 0 ? 'Egg ready to hatch' : 'Egg'}"><span class="kb-pic">${ic('egg')}</span><b>${e.hatchIn <= 0 ? 'Hatch!' : Math.ceil(e.hatchIn / 60) + 'h'}</b></button>`).join('');
+  const slotsHtml = Array.from({ length: Math.max(0, open - S.eggs.length) }, () => `<button class="kb slot" data-tab="kinos" data-to="nursery" aria-label="Open Kino slot"><span class="kb-pic">${ic('plus')}</span><b>Open</b></button>`).join('');
+  el.innerHTML = `<div class="kb-row">${kids.map(face).join('')}${eggs}${slotsHtml}</div>`;
+}
+
 function renderSide() {
   const p = S.pet, b = B();
   $('tools').hidden = !CFG.testTools;
   const st = x => x.status === 'alive' ? (x.rest > 0 ? 'resting' : x.wounds ? x.wounds + ' wound' + (x.wounds > 1 ? 's' : '') : 'well') : x.status === 'gone' ? 'ran away' : x.status;
-  $('roster').innerHTML = `<h2>Your Kinos</h2><div class="facts" style="margin:0 0 12px"><div><small>Player level</small><strong>${plevel(S)}</strong></div><div><small>Kino slots</small><strong>${living(S).length} / ${slots(S)}</strong></div><div><small>Coins</small><strong>${S.coins}</strong></div></div><ul class="pets">${p ? `<li><span><b>${esc(p.name)}</b> · Lv ${p.lvl} · ${esc(st(p))}</span><small>Caring now</small></li>` : ''}${S.roster.map((x, i) => `<li><span><b>${esc(x.name)}</b> · Lv ${x.lvl} · ${esc(st(x))}</span><button class="btn alt" data-switch="${i}" ${b && !b.over ? 'disabled' : ''}>Care for</button></li>`).join('')}</ul><p class="note">More slots at player levels 10, 25 and 50. You level up by caring and battling.</p><h3 style="font-size:16px;margin-top:12px">Supplies</h3><p class="note" style="margin-top:2px">${FOODS.map(f => f + ' ' + (S.inv[f] || 0)).join(' · ')} · Water ${S.inv.Water || 0}</p><p class="note">Forage for more, claim daily supplies, or buy them in the shop.</p><div class="actions"><button class="btn" data-act="daily" ${S.claimed === today() ? 'disabled' : ''}>${S.claimed === today() ? 'Daily supplies claimed' : 'Claim daily supplies'}</button></div>`;
+  const busy = !!(b && !b.over), family = [...(p ? [{ x: p, i: null }] : []), ...S.roster.map((x, i) => ({ x, i }))].sort((u, v) => (u.x.born || 0) - (v.x.born || 0));
+  const card = (x, i) => `<li class="kcard${i == null ? ' on' : ''}${x.status !== 'alive' ? ' away' : ''}${needsOf(x).length ? ' need' : ''}">${i == null ? '' : `<button class="kcard-hit" data-switch="${i}" ${busy ? 'disabled' : ''} aria-label="Care for ${esc(x.name)}"></button>`}<span class="kcard-pic"><img src="${kinoStill(x)}" alt="" loading="lazy"></span><span class="kcard-txt"><b>${esc(x.name)}</b><small>Lv ${x.lvl} · ${EL[x.sp]} · ${needsOf(x).length ? `<em class="kneed">${needsOf(x).join(', ')}</em>` : esc(st(x))}</small></span>${i == null ? `<em class="kcard-tag">${ic('check')} Active</em>` : `<em class="kcard-tag alt">${ic('swap')} Care for</em>`}</li>`;
+  const open = Math.max(0, slots(S) - living(S).length), nextAt = [10, 25, 50].find(l => l > plevel(S));
+  $('roster').innerHTML = `<h2>Your Kinos <span class="kcount">${living(S).length} / ${slots(S)}</span></h2><p class="note">${living(S).length > 1 ? `You're raising ${living(S).length} Kinos. The active one is the one you feed, train, talk to and fight with. Tap another to swap, from here or the row at the top of the screen.` : 'The active Kino is the one you feed, train, talk to and fight with. Hatch eggs to raise more and swap between them.'}</p><ul class="kcards">${family.map(({ x, i }) => card(x, i)).join('')}${Array.from({ length: open }, () => `<li class="kcard slot"><button class="kcard-hit" data-tab="kinos" data-to="nursery" aria-label="Open slot: get an egg"></button><span class="kcard-pic">${ic('plus')}</span><span class="kcard-txt"><b>Open slot</b><small>Hatch an egg to fill it</small></span></li>`).join('')}${nextAt ? `<li class="kcard slot locked"><span class="kcard-pic">${ic('lock')}</span><span class="kcard-txt"><b>Slot ${slots(S) + 1}</b><small>Opens at player level ${nextAt}</small></span></li>` : ''}</ul><p class="note">You level up by caring and battling. You're player level ${plevel(S)}.</p>`;
+  $('supplies').innerHTML = `<h2>Supplies</h2><p class="note">${FOODS.map(f => f + ' ' + (S.inv[f] || 0)).join(' · ')} · Water ${S.inv.Water || 0}</p><p class="note">Forage for more, claim daily supplies, or buy them in the shop.</p><div class="actions"><button class="btn" data-act="daily" ${S.claimed === today() ? 'disabled' : ''}>${S.claimed === today() ? 'Daily supplies claimed' : 'Claim daily supplies'}</button></div>`;
   const free = living(S).length < slots(S);
   if (!(document.activeElement && document.activeElement.id && document.activeElement.id.startsWith('egg-'))) $('nursery').innerHTML = `<h2>Nursery</h2>${S.eggs.length ? `<ul class="pets">${S.eggs.map((e, i) => `<li><span>Egg of ${esc(e.parents.join(' × '))}${e.gen > 1 ? ` · gen ${e.gen}` : ''}<br><small>${e.hatchIn > 0 ? `Hatches in ${Math.ceil(e.hatchIn / 60)}h · ${eggHints(e).map(esc).join(' ')}` : free ? 'Ready to hatch!' : 'Ready, needs a free slot'}</small></span>${eggSvg(e)}${e.hatchIn > 0 ? `<button class="btn alt" data-warm="${i}" ${S.coins >= 40 ? '' : 'disabled'}>Warm it: half the time (40 coins)</button>` : `<span class="row" style="flex:1 1 200px"><input id="egg-${i}" maxlength="20" placeholder="Name it" aria-label="Name for this egg"><button class="btn" data-hatchegg="${i}" ${free ? '' : 'disabled'}>Hatch</button></span>`}</li>`).join('')}</ul>` : '<p class="note">No eggs. Breed a level 20 Kino, or buy a starter egg.</p>'}<div class="actions"><button class="btn alt" data-act="starter" ${S.coins >= 50 ? '' : 'disabled'}>Buy a starter egg (50 coins)</button></div>`;
   const q = S.q || { list: [] }, comm = S.comm || { mine: 0, claimed: [] }, tot = Math.min(CGOAL, Math.max(PANTRY, comm.mine)), pc = (tot / CGOAL) * 100;
@@ -696,12 +731,12 @@ function renderBoards() {
   const B = BOARDS, mine = new Set(allPets(S).map(p => p.id));
   const kind = x => speciesName({ sp: x.sp, stage: x.stage || 0, branch: x.branch });
   const who = x => `<span><b>${esc(x.name)}</b>${x.champ ? ' 👑' : ''}${x.alive === false ? ' 🪦' : ''}<small>${esc(x.keeper)} · ${esc(kind(x))} · Lv ${x.lvl}</small></span>`;
-  const li = (i, x, v) => `<li class="${mine.has(x.id) ? 'me' : ''}${x.alive === false ? ' dead' : ''}"><b class="n">${i + 1}</b>${who(x)}<span class="v">${v}</span></li>`;
+  const li = (i, x, v) => `<li class="${mine.has(x.id) ? 'me' : ''}${x.alive === false ? ' dead' : ''}${x.owner ? ' tap' : ''}"${x.owner ? ` data-keeper="${esc(x.owner)}" role="button" aria-label="See ${esc(x.keeper)}'s profile"` : ''}><b class="n">${i + 1}</b>${who(x)}<span class="v">${v}</span></li>`;
   const empty = m => `<p class="note">${m}</p>`;
   let body = '', info = '';
   if (!B) body = empty('Loading…');
   else if (BTAB === 'champions') {
-    info = 'Weekend titles first, then Kinos slain in death matches. 🪦 marks a Kino that has died.';
+    info = 'Tap a keeper to see their profile. Weekend titles first, then Kinos slain in death matches. 🪦 marks a Kino that has died.';
     body = B.champions.length ? `<ol class="board">${B.champions.map((x, i) => li(i, x, `${[x.titles && `${x.titles}🏆`, x.slays && `${x.slays}☠️`, x.defenses && `${x.defenses}🛡️`].filter(Boolean).join(' ') || '–'}<small><br>${x.w}–${x.l}</small>`)).join('')}</ol>` : empty('No titles or slays yet. The first weekend champion goes here.');
   } else if (BTAB === 'ladder') {
     if (BBAND < 0) { const lv = S.pet?.lvl || 1; BBAND = Math.max(0, B.ladder.findIndex(l => lv >= l.lo && lv <= l.hi)); }
@@ -713,7 +748,7 @@ function renderBoards() {
     body = B.fastest.length ? `<ol class="board">${B.fastest.map((x, i) => li(i, x, `${x.fast} turns<small><br>avg ${x.avg} · ${x.kos} KOs</small>`)).join('')}</ol>` : empty('No Kino has 10 fights with a knockout yet.');
   } else {
     info = 'Families by titles, slays and wins across every generation. Breed with their studs in the Kinos tab.';
-    body = B.bloodlines.length ? `<ol class="board">${B.bloodlines.map((L, i) => `<li><b class="n">${i + 1}</b><span><b>${esc(L.line)} line</b><small>${esc(L.keeper)} · ${L.members} Kino${L.members > 1 ? 's' : ''}, gen ${L.gen}${L.best ? ` · best ${esc(L.best.name)} Lv ${L.best.lvl}` : ''}</small></span><span class="v">${L.titles ? `${L.titles}🏆 ` : ''}${L.w}W<small><br>${L.slays} slays</small></span></li>`).join('')}</ol>` : empty('No bloodline has a win yet.');
+    body = B.bloodlines.length ? `<ol class="board">${B.bloodlines.map((L, i) => `<li${L.owner ? ` class="tap" data-keeper="${esc(L.owner)}" role="button"` : ''}><b class="n">${i + 1}</b><span><b>${esc(L.line)} line</b><small>${esc(L.keeper)} · ${L.members} Kino${L.members > 1 ? 's' : ''}, gen ${L.gen}${L.best ? ` · best ${esc(L.best.name)} Lv ${L.best.lvl}` : ''}</small></span><span class="v">${L.titles ? `${L.titles}🏆 ` : ''}${L.w}W<small><br>${L.slays} slays</small></span></li>`).join('')}</ol>` : empty('No bloodline has a win yet.');
   }
   el.innerHTML = `<h2>Leaderboards</h2><div class="btabs">${BTABS.map(([k, n]) => `<button data-board="${k}" aria-pressed="${k === BTAB}">${n}</button>`).join('')}</div><p class="note">${info}</p>${body}`;
 }
@@ -790,16 +825,17 @@ function setTab(t) {
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.dataset.view === t));
   document.querySelectorAll('.tab').forEach(b => { if (b.dataset.tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   window.scrollTo(0, 0);
+  if (S) renderKinoBar();
 }
 function badge(id, n) { const b = $('badge-' + id); if (!b) return; b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n || ''); }
 function renderHud() {
   if (!S) return;
-  fx.coins(S.coins); fx.studio(S.pet?.sp, !!(S.pet && S.pet.status === 'alive')); $('hudLvl').textContent = plevel(S);
+  fx.coins(S.coins); fx.studio(S.pet?.sp, !!(S.pet && S.pet.status === 'alive')); keeper.hud(S);
   const mn = TOUR?.mine, open = mn && (mn.st === 'open' || mn.st === 'live');
   $('hudTour').hidden = !open; if (open) $('hudTour').textContent = mn.st === 'live' ? 'Fighting' : mn.ready ? 'Waiting…' : 'Fight now!';
   const q = S.q || { list: [] };
-  badge('more', q.list.filter(x => x.n >= x.goal && !x.claimed).length + (FRPING?.invite ? 1 : 0));
-  badge('kinos', S.eggs.filter(e => e.hatchIn <= 0).length + (S.comeback > 0 ? 1 : 0));
+  badge('more', q.list.filter(x => x.n >= x.goal && !x.claimed).length + (FRPING?.invite ? 1 : 0) + keeper.claimable(S, now()));
+  badge('kinos', S.eggs.filter(e => e.hatchIn <= 0).length + (S.comeback > 0 ? 1 : 0) + S.roster.filter(x => needsOf(x).length).length);
   badge('fight', open && !mn.ready ? 1 : 0);
   const fh = $('fightHub'), p = S.pet;
   if (fh && p) {
@@ -812,7 +848,7 @@ function renderHud() {
   }
 }
 function renderHonors() { const el = $('honors'); if (!el) return; const h = badgeShelf(S); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } if (!S.pet || HATCH || (S.first && !S.first.done)) return; announceHonors(S, toast); }
-function render() { if (!S) return; watchLevel(); renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); renderHonors(); renderInvite(); audio.watch(S, FIGHT, QUEUE); }
+function render() { if (!S) return; watchLevel(); renderKinoBar(); renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); renderHonors(); renderInvite(); keeper.panel(S); keeper.renderSheet(S); keeper.watch(S, !!LVLUP || !!(B() && !B().over) || !!HATCH || !!(S.first && !S.first.done)); audio.watch(S, FIGHT, QUEUE); }
 const resetUi = () => { FOOD = TRAIN = REGPICK = BREED = false; };
 
 /* ---------------- friends ---------------- */
@@ -904,11 +940,11 @@ document.addEventListener('click', async e => {
   const t = e.target.closest('[data-tab],[data-act],[data-ui],[data-move],[data-fight],[data-tour],[data-pick],[data-breed],[data-hatchegg],[data-switch],[data-food],[data-drill],[data-buy],[data-pack],[data-claimq],[data-claimc],[data-warm],[data-region],[data-board],[data-band],[data-fr]');
   if (!t || !S) return;
   const d = t.dataset;
-  if (d.tab) return setTab(d.tab);
+  if (d.tab) { setTab(d.tab); if (d.to) $(d.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (d.fr) return friendClick(d.fr, d.id || '');
   if (d.ui === 'closeup-x') { $('closeup')?.remove(); return; }
   if (d.ui === 'snap') { snapKino(); return; }
-  if (d.fight === 'queue' || d.act === 'spar' || d.ui === 'forage' || d.act === 'switch' || d.switch != null) setTab('home');
+  if (d.fight === 'queue' || d.act === 'spar' || d.ui === 'forage' || d.act === 'switch' || (d.switch != null && !d.stay)) setTab('home');
   if (d.pick) { pickSp = d.pick; document.querySelectorAll('.pick').forEach(x => x.setAttribute('aria-pressed', x.dataset.pick === pickSp)); sceneKey = ''; renderScreen(); return; }
   if (d.ui) {
     const u = d.ui; resetUi();
@@ -938,7 +974,7 @@ document.addEventListener('click', async e => {
   if (d.claimc != null) return act('claimC', { i: +d.claimc });
   if (d.buy) return act('buy', { item: d.buy });
   if (d.pack) return choosePack(d.pack);
-  if (d.switch != null) { resetUi(); sceneKey = ''; return act('switch', { i: +d.switch }); }
+  if (d.switch != null) { const nx = S.roster[+d.switch]; resetUi(); sceneKey = ''; await act('switch', { i: +d.switch }); if (nx && S.pet?.id === nx.id) { toast(`${nx.name} is your active Kino now`); } return; }
   if (d.breed != null) { resetUi(); return act('breed', { i: +d.breed }); }
   if (d.hatchegg != null) { const i = +d.hatchegg; const name = ($('egg-' + i)?.value || '').trim(); document.activeElement?.blur?.(); sceneKey = ''; return act('hatchEgg', { i, name }); }
   const a = d.act;
@@ -971,6 +1007,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferr
 $('installBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('installBtn').hidden = true; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
 
+keeper.init({ act, now, state: () => S, sound: k => audio.keeper(k), fx: () => {}, get: id => api('keeper', { id }), still: k => kinoStill(k), kind: k => speciesName(k), myId: () => 'me' });
 { // ?friend=CODE invite links: remember the code through sign-up, then add the friend once in the game.
   const u = new URL(location.href), fc = u.searchParams.get('friend');
   if (fc) { localStorage.setItem('kinorix-friend', fc.slice(0, 12)); u.searchParams.delete('friend'); history.replaceState(null, '', u.pathname + u.search + u.hash); }

@@ -412,6 +412,7 @@ export const audio = {
     for (let i = 0; i < 7; i++) tone(T(0.5 + i * 0.06), mtof(96 + pick([0, 4, 7, 12])), 0.35, { vol: 0.035, pan: rnd(-0.8, 0.8), wet: 0.5 });
     buzz([20, 60, 20, 60, 80]);
   },
+  keeper(kind) { if (!ready()) return; SFX.levelup(); if (kind === 'rank') { setTimeout(() => SFX.buy(), 500); buzz([40, 60, 40, 60, 120]); } },
   lock() { if (ready()) SFX.lock(); },
   error() { if (ready()) SFX.error(); },
   // Last five seconds of a move timer.

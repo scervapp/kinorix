@@ -26,6 +26,11 @@ const BANDS = { 1: [5, 15], 2: [30, 40, 50] };
 export const FORMS = new Set<string>([
   ...KINDS.flatMap(k => [`${k}-base-1`, ...BRANCHES.flatMap(b => [5, 15, 30, 40, 50].map(l => `${k}-${b}-${l}`))]),
 ]);
+/** Bump when clip files or how they are served change: Cloudflare caches /art by full URL, so a new
+ *  query string makes every phone and every Cloudflare edge fetch the clips fresh. */
+export const MEDIA_V = 3;
+/** iPhone, iPad (iPadOS reports a Mac with touch) and iPod. */
+export const IOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 /** Flow clips per form, /art/clips/<form>-<clip>.mp4. idle loops; attack plays once in fights. */
 export const CLIPS: Record<string, string[]> = { 'air-base-1': ['idle', 'ko'], 'air-fierce-15': ['idle', 'ko'], 'air-fierce-30': ['idle'], 'air-fierce-40': ['idle'], 'air-fierce-5': ['idle', 'ko'], 'air-fierce-50': ['idle'], 'air-gentle-15': ['idle', 'ko'], 'air-gentle-30': ['idle'], 'air-gentle-40': ['idle'], 'air-gentle-5': ['idle', 'ko'], 'air-gentle-50': ['idle'], 'air-wild-15': ['idle', 'ko'], 'air-wild-30': ['idle'], 'air-wild-40': ['idle'], 'air-wild-5': ['idle', 'ko'], 'air-wild-50': ['idle'], 'ember-base-1': ['idle', 'ko'], 'ember-fierce-15': ['idle', 'ko'], 'ember-fierce-30': ['idle'], 'ember-fierce-40': ['idle'], 'ember-fierce-5': ['idle', 'ko'], 'ember-fierce-50': ['idle'], 'ember-gentle-15': ['idle', 'ko'], 'ember-gentle-30': ['idle'], 'ember-gentle-40': ['idle'], 'ember-gentle-5': ['idle', 'ko'], 'ember-gentle-50': ['idle'], 'ember-wild-15': ['idle', 'ko'], 'ember-wild-30': ['idle'], 'ember-wild-40': ['idle'], 'ember-wild-5': ['idle', 'ko'], 'ember-wild-50': ['idle'], 'moss-base-1': ['idle', 'ko'], 'moss-fierce-15': ['idle', 'ko'], 'moss-fierce-30': ['idle'], 'moss-fierce-40': ['idle'], 'moss-fierce-5': ['idle', 'ko'], 'moss-fierce-50': ['idle'], 'moss-gentle-15': ['idle', 'ko'], 'moss-gentle-30': ['idle'], 'moss-gentle-40': ['idle'], 'moss-gentle-5': ['idle', 'ko'], 'moss-gentle-50': ['idle'], 'moss-wild-15': ['idle', 'ko'], 'moss-wild-30': ['idle'], 'moss-wild-40': ['idle'], 'moss-wild-5': ['idle', 'ko'], 'moss-wild-50': ['idle'], 'pud-base-1': ['idle', 'ko'], 'pud-fierce-15': ['idle', 'ko'], 'pud-fierce-30': ['idle'], 'pud-fierce-40': ['idle'], 'pud-fierce-5': ['idle', 'ko'], 'pud-fierce-50': ['idle'], 'pud-gentle-15': ['idle', 'ko'], 'pud-gentle-30': ['idle'], 'pud-gentle-40': ['idle'], 'pud-gentle-5': ['idle', 'ko'], 'pud-gentle-50': ['idle'], 'pud-wild-15': ['idle', 'ko'], 'pud-wild-30': ['idle'], 'pud-wild-40': ['idle'], 'pud-wild-5': ['idle', 'ko'], 'pud-wild-50': ['idle'] };
 export function formKey(k) {
@@ -92,7 +97,10 @@ export function kinoMedia(k, { cls = '', style = '', alt = '', clip = 'idle', fa
     return `<img${a} src="${still}" alt="${alt}"><div class="k3d-host${cls && !/stage-kino/.test(cls) ? ' ' + cls : ''}${/stage-kino/.test(cls) ? ' k3d-stage' : ''}" data-form="${f}" data-rig="${MODELS3D[f]}" data-kind="${k.sp}" data-clip="${c3}" data-turn="${duel ? .9 : -.5}"${k3d?.fx?.length ? ` data-fx="${esc3(JSON.stringify(k3d.fx))}" data-t0="${Date.now()}"` : ''}${k3d?.glow ? ` data-glow="${k3d.glow}"` : ''}${style ? ` style="${style}"` : ''} aria-hidden="true"></div>`;
   }
   if (!use || calm) return `<img${a} src="${still}" alt="${alt}">`;
-  return `<video${a} src="/art/clips/${f}-${use}.mp4" poster="${still}" autoplay muted playsinline${use === 'idle' ? ' loop' : ''} aria-label="${alt}"></video>`;
+  // iPhone/iPad: Safari often won't show masked, animated <video> layers (and Low Power Mode blocks
+  // autoplay), so Kinos there use the animated WebP copy of the same clip, which always plays.
+  if (IOS && (use === 'idle' || use === 'ko')) return `<img${a} src="/art/clips/${f}-${use}.webp?v=${MEDIA_V}" alt="${alt}" onerror="this.onerror=null;this.src='${still}'">`;
+  return `<video${a} src="/art/clips/${f}-${use}.mp4?v=${MEDIA_V}" poster="${still}" autoplay muted playsinline${use === 'idle' ? ' loop' : ''} aria-label="${alt}"></video>`;
 }
 export function stateFilter(st) {
   const asleep = !st.dead && st.energy <= 0;
@@ -179,7 +187,7 @@ if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') 
   // those), the lying-down last frame of a knockout, else the still poster. The picture keeps the video's classes, style and label.
   const toImg = (v: HTMLVideoElement) => {
     if (!v.isConnected || !v.poster) return;
-    const src = v.getAttribute('src') || '', anim = /-(idle|ko)\.mp4$/.test(src) ? src.replace(/\.mp4$/, '.webp') : '';
+    const src = v.getAttribute('src') || '', anim = /-(idle|ko)\.mp4(\?|$)/.test(src) ? src.replace(/\.mp4(\?.*)?$/, `.webp?v=${MEDIA_V}`) : '';
     const img = document.createElement('img'); img.className = v.className; img.alt = v.getAttribute('aria-label') || '';
     if (v.getAttribute('style')) img.setAttribute('style', v.getAttribute('style')!);
     img.src = anim || v.poster; if (anim) img.onerror = () => { img.onerror = null; img.src = v.poster; };
