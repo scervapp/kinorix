@@ -194,3 +194,33 @@ test('hearts: lost spars cost a heart, a loss with none left knocks out, hearts 
   assert.equal(heartsOf(S.pet, T0 + HEARTS * HEART_MS + 1000), HEARTS);
   assert.ok(nextHeartAt(S.pet, T0 + 1000) > T0 + 1000);
 });
+
+test('first steps: feed, play and a safe warm-up spar pay out and reach level 2 in the first minute', () => {
+  for (const win of [true, false]) {
+    const S = freshState(T0);
+    play(S, 'setup', { by: 2000, bm: 1, terms: true, name: 'New' });
+    play(S, 'hatch', { sp: 'moss', name: 'Sprout' });
+    assert.deepEqual({ i: S.first.i, done: S.first.done }, { i: 0, done: undefined }, 'a brand-new keeper starts First Steps');
+    const c0 = S.coins;
+    play(S, 'play'); assert.equal(S.first.i, 0, 'steps go in order');
+    play(S, 'feed', { food: 'Berries' }); assert.equal(S.first.i, 1);
+    play(S, 'play'); assert.equal(S.first.i, 2);
+    assert.ok(S.pet.xp > 0 && S.coins >= c0 + 20, 'each step pays coins and XP at once');
+    const g = new Game(S, { now: T0 }); g.act('spar');
+    assert.ok(S.battle.warmup && S.battle.opp.lvl === 1 && !S.battle.rival, 'the first spar is a level 1 warm-up');
+    g.fightEnd(S.pet, win, S.battle);
+    assert.ok(S.first.done, 'the spar finishes First Steps, win or lose');
+    assert.equal(S.pet.lvl, 2, 'and the starter reaches level 2');
+    assert.ok(S.battle.gain.xp > 0 && S.battle.gain.lvl === 2 && S.battle.gain.first.gift > 0, 'the result screen gets its rewards');
+    S.battle = null;
+    new Game(S, { now: T0 }).act('spar'); assert.ok(!S.battle.warmup, 'only the first spar is a warm-up');
+  }
+  const Old = freshState(T0); play(Old, 'hatch', { sp: 'ember', name: 'A' }); Old.first = undefined; Old.graves.push({}); Old.pet = null;
+  play(Old, 'hatch', { sp: 'ember', name: 'B' }); assert.equal(Old.first, undefined, 'keepers who already played skip First Steps');
+});
+
+test('care gives a little XP so the bar moves from the first tap', () => {
+  const S = freshState(T0); play(S, 'hatch', { sp: 'pud', name: 'Dew' }); S.first = undefined;
+  play(S, 'water'); assert.ok(S.pet.xp >= 2);
+  const x = S.pet.xp; S.pet.clean = 100; play(S, 'clean'); assert.equal(S.pet.xp, x, 'bathing a clean Kino gives nothing');
+});

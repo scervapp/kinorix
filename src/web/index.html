@@ -218,6 +218,7 @@ p.note.fread{margin:4px 0 0;font-size:12px;color:#f2eaf6;opacity:1}
 .duel-op{right:-6%;transform:scaleX(-1)}
 .duel-op.hitfx{animation:duelhit .35s}@keyframes duelhit{30%{transform:scaleX(-1) translateX(-6px);filter:brightness(1.6)}70%{transform:scaleX(-1) translateX(4px)}}
 .duel .down{filter:grayscale(.7) brightness(.55)}
+.duel video.down{filter:none;animation:kodim 1.2s 5.5s forwards}@keyframes kodim{to{filter:grayscale(.5) brightness(.7)}}
 #screen:has(.vsban) .bubble{opacity:0}
 #screen:has(.duel) .bubble{left:50%;transform:translateX(-50%);bottom:8px;max-width:72%;font-size:13px;padding:6px 10px;text-align:center;border-radius:14px}
 .duel-me,.duel-op{transform-origin:50% 90%}
@@ -399,6 +400,7 @@ details.fread[open] summary{white-space:normal}
   </section>
   <section class="view" data-view="more">
     <section class="panel" id="keeperP"></section>
+    <section class="panel" id="friends"></section>
     <section class="panel">
       <h2>Community</h2>
       <p class="note">Meet other keepers, show off your Kinos, and get tournament reminders and results.</p>

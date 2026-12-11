@@ -18,6 +18,8 @@ import { seasonState, seasonAt, tierOf, tierRewards, rewardText, SEASON_TIERS, P
 export type State = any;
 /** Spars and wild fights: at most this many turns, damage times CASUAL_DM, rival answers in about a second. */
 const CASUAL_TURNS = 8, CASUAL_DM = 1.2;
+/** Friends: friendly spars that give XP each day, gifts a keeper can receive each day, coins per gift, most friends. */
+export const FRIEND_XP_SPARS = 5, GIFTS_PER_DAY = 5, GIFT_COINS = 5, MAX_FRIENDS = 50;
 /** Neglect pace: health lost per game minute per empty need. A fully cared-for Kino left alone survives about 2 days. */
 export const NEGLECT_HP = 0.012;
 /** Minutes a Kino sits at zero mood (with low trust) before it runs away: 36 hours. */
@@ -28,6 +30,20 @@ export const DEN_MS = 48 * 3600e3, DEN_COOLDOWN_MS = 3 * 864e5;
 export const RATION_MS = 8 * 3600e3, RATION_TO = 40;
 /** Below this level a lost spar only tires a Kino out (no wound, no knockout), and rivals never have the element edge. */
 export const GENTLE_SPAR_LVL = 5;
+/**
+ * First Steps: a short guided path for a brand-new keeper (feed, play, first spar). Every step pays out the moment it is
+ * done, and the bonus XP is sized so the starter reaches level 2 at the end of its first spar, win or lose.
+ */
+export const FIRST_STEPS: { k: string; xp: number; coins: number }[] = [
+  { k: 'feed', xp: 5, coins: 10 },
+  { k: 'play', xp: 5, coins: 10 },
+  { k: 'spar', xp: 12, coins: 0 },
+];
+export const FIRST_GIFT = 50;
+/** All XP a Kino has earned so far, across levels. */
+export const xpTotal = (p: Pet) => { let t = p.xp; for (let l = 1; l < p.lvl; l++) t += need(l); return t; };
+/** Small XP for everyday care, so the bar moves from the very first tap. Limited by food, water and how dirty the Kino is. */
+export const CARE_XP = { feed: 3, water: 2, clean: 2 };
 /** Hearts: losing a spar or wild fight costs one instead of a knockout. Only a loss with none left knocks the Kino out. */
 export const HEARTS = 6, HEART_MS = 15 * 60000;
 /** Hearts right now, counting the ones that refilled since they were last spent. */
@@ -60,6 +76,7 @@ export interface Ctx {
   defenders?: any[]; // other players' Kinos near this Kino's level (public snapshots)
   testTools?: boolean;
   foundingUntil?: number; // end of the Founding Tester badge window (ms)
+  uid?: string; // this player's account id (friends and gifts name the sender)
 }
 
 export interface GameEvent { type: string; petId?: string | null; data?: any }
@@ -227,6 +244,18 @@ export class Game {
     this.ev('purchase', null, { item: 'season', cost: PREMIUM_COST, currency: 'coins', season: ss.id });
   }
   prefs(p: Pet) { if (!p.fav) { const f = [...FOODS].sort(() => Math.random() - 0.5); p.fav = f[0]; p.hate = f[1]; p.known = {}; } p.known = p.known || {}; }
+
+  /** Advance First Steps when the keeper does the step it points at. */
+  firstStep(k: string) {
+    const S = this.S, F = S.first, p = S.pet, st = F && !F.done ? FIRST_STEPS[F.i] : null;
+    if (!st || st.k !== k || !p) return;
+    F.i++; S.coins += st.coins; if (st.xp) this.addXp(p, st.xp); this.gainP(2);
+    F.got = { i: F.i, xp: st.xp, coins: st.coins };
+    if (F.i >= FIRST_STEPS.length) {
+      F.done = this.now; S.coins += FIRST_GIFT; F.got.gift = FIRST_GIFT;
+      this.log(`First steps complete: a welcome gift of ${FIRST_GIFT} coins.`); this.ev('first_steps', p, { done: true });
+    }
+  }
 
   /* ---- daily tasks and the community pantry ---- */
   quests() {
@@ -424,7 +453,7 @@ export class Game {
     if (f === p.fav) { gainStat(p, 'foc', 0.5); p.trust = clamp(p.trust + 3); p.mood = clamp(p.mood + 8); p.resent = Math.max(0, (p.resent || 0) - 1); if (!p.known.fav) { p.known.fav = 1; this.mem(p, `Loves ${f}.`); } this.say(`*eyes sparkle* ${f}! Favorite!`); }
     else if (f === p.hate) { p.mood = clamp(p.mood - 6); p.resent = (p.resent || 0) + 1; if (!p.known.hate) { p.known.hate = 1; this.mem(p, `Hates ${f}.`); } if (p.resent === 3) this.mem(p, `Resents being fed ${f} again and again.`); this.say(`*spits it out* Yuck, ${f}!`); }
     else { p.mood = clamp(p.mood + 3); this.say(pick(['*munch munch*', 'Yum.', '*happy crunching*'])); }
-    this.gainP(1);
+    this.gainP(1); this.addXp(p, CARE_XP.feed); this.firstStep('feed');
   }
   forageAt(r: string) {
     const S = this.S, p = S.pet, R = REG[r];
@@ -474,13 +503,16 @@ export class Game {
     if (o.keeper) { opp = o.keeper.pet; keeperInfo = { name: o.keeper.keeper, record: o.keeper.record, id: o.keeper.id }; style = o.keeper.style; }
     else if (o.defender) { opp = o.defender; keeperInfo = { name: o.defender.owner, record: { w: o.defender.wins || 0, l: o.defender.losses || 0 } }; pvp = { ownerId: o.defender.ownerId, owner: o.defender.owner, petId: o.defender.id }; }
     else {
-      rival = kind === 'spar' && p.rivals?.length && Math.random() < 0.4 ? pick(p.rivals as any[]) : null;
+      const firstSpar = kind === 'spar' && S.first && !S.first.done && FIRST_STEPS[S.first.i]?.k === 'spar';
+      rival = !firstSpar && kind === 'spar' && p.rivals?.length && Math.random() < 0.4 ? pick(p.rivals as any[]) : null;
       const ol = Math.max(1, p.lvl + Math.round(rnd(-1, 1)) + (R ? R.ol : 0));
       if (rival) opp = { ...rival, lvl: Math.max(rival.lvl, ol), power: Math.round(Math.max(rival.lvl, ol) * 0.8), trust: 50, bold: 50, st: genStats(Math.max(rival.lvl, ol)) };
       else {
         const fair = SPECIES.filter(x => !adv(x, p.sp)); // young Kinos only spar rivals without the element edge
         const sp = R && Math.random() < 0.6 ? R.home : pick(kind === 'spar' && p.lvl < GENTLE_SPAR_LVL ? fair : SPECIES);
         opp = { name: pick(RIVALS), sp, lvl: ol, power: Math.round(ol * 0.8), st: genStats(ol), trust: 50, bold: (Math.random() * 100) | 0, genes: genome(sp), stage: ol >= 30 ? 2 : ol >= 5 ? 1 : 0, branch: ol >= 5 ? pick(['gentle', 'fierce', 'wild']) : null };
+        // A keeper's very first spar is a friendly warm-up: a level 1 rival with no stat points and no power.
+        if (firstSpar) Object.assign(opp, { lvl: 1, power: 0, st: { off: 0, def: 0, agi: 0, foc: 0 }, stage: 0, branch: null, warmup: true });
       }
     }
     const me = makeFighter({ ...p, trust: effTrust(p) + 5 * (p.resent || 0) }, { home: R ? R.home === p.sp : false, grudge: rival ? 1.15 : 1 });
@@ -489,9 +521,10 @@ export class Game {
     // Spars and wild fights are quick and punchy: fewer turns, harder hits, and the rival answers fast.
     const casual = kind !== 'ranked';
     if (casual) { me.dm = of.dm = CASUAL_DM; me.counter = of.counter = true; if (style === 'cautious') style = pick(['aggressive', 'tricky'] as Style[]); }
+    if (opp.warmup) { style = 'aggressive'; of.hp = of.max = Math.round(of.max * 0.75); of.dm = CASUAL_DM * 0.6; }
     S.battle = {
       id: uuid(), kind, petId: p.id, me, opp: of, keeper: keeperInfo, style, pvp, rival: !!rival, region: R ? o.reg : null, forage: kind === 'wild',
-      turn: 1, turnAt: this.now, oppLockAt: this.now + (casual ? casualThink() : thinkMs(style)), maxTurns: casual ? CASUAL_TURNS : MAX_TURNS, miss: 0, over: null, last: null, startedAt: this.now,
+      warmup: !!opp.warmup, turn: 1, turnAt: this.now, oppLockAt: this.now + (casual ? casualThink() : thinkMs(style)), maxTurns: casual ? CASUAL_TURNS : MAX_TURNS, miss: 0, over: null, last: null, startedAt: this.now,
     };
     if (o.keeper) S.recentKeepers = [o.keeper.id, ...(S.recentKeepers || [])].slice(0, 12);
     const eo = adv(p.sp, of.sp) ? ' Your element has the edge.' : adv(of.sp, p.sp) ? ' Their element has the edge.' : '';
@@ -516,7 +549,8 @@ export class Game {
       if (this.now < B.turnAt - 500) return; // the turn hasn't started yet (last reveal still playing)
       B.miss = 0; m = pick0 && !blocked(B.me, pick0) ? pick0 : 'guard';
     }
-    const om = aiPick(B.opp, B.me, B.style);
+    let om = aiPick(B.opp, B.me, B.style);
+    if (B.warmup && (om === 'finish' || om === 'sig' || om === 'elder')) om = 'quick'; // the warm-up rival keeps it simple
     const out = resolveTurn(B.me, B.opp, m, om);
     const revealAt = Math.max(this.now, auto ? 0 : B.oppLockAt || 0);
     B.last = { turn: B.turn, mine: out.a, theirs: out.b, picked: m, obeyed: out.aObeyed, log: out.log, fx: out.fx, revealAt, auto };
@@ -548,12 +582,13 @@ export class Game {
   }
   /** Apply the result of any fight (AI or live) to the Kino. */
   fightEnd(p: Pet, win: boolean, B: any, quit = false) {
-    const S = this.S, o = B.opp;
+    const S = this.S, o = B.opp, xp0 = xpTotal(p), lvl0 = p.lvl, c0 = S.coins;
     B.over = win ? 'win' : 'lose';
     const ranked = B.kind === 'ranked' || B.kind === 'tourney', where = B.kind === 'tourney' ? 'the weekend tournament' : ranked ? 'a ranked fight' : B.forage ? 'a wild fight' : 'a spar';
     const vs = B.keeper ? `${B.keeper.name}'s ${o.name}` : o.name;
     const cap = ranked ? MAX_LVL : SPAR_CAP;
     let txt = '';
+    if (B.kind === 'friend') return this.friendEnd(p, win, B, vs);
     if (win) {
       p.wins++; p.mood = clamp(p.mood + 10); p.trust = clamp(p.trust + (effTrust(p) < 40 ? 3 : 1)); this.prog('win'); if (ranked) this.prog('ranked');
       this.addXp(p, Math.round((14 + o.lvl * 2) * (B.blood ? 2 : ranked ? 1.5 : 1)), cap);
@@ -610,6 +645,9 @@ export class Game {
       for (const [k, n] of [['off', me.nHit], ['def', me.nBlock], ['agi', (me.nDodge || 0) + (me.nSlip || 0)]] as [StatKey, number][]) if (n) { const g = gainStat(p, k, Math.min(1, n * 0.25)); if (g) grew.push(`+${g} ${STAT_NAME[k]}`); }
       if (grew.length) { txt += ` ${p.name} grew: ${grew.join(', ')}.`; this.log(`${p.name} grew from the fight: ${grew.join(', ')}.`); }
     }
+    if (B.kind === 'spar' && p.status === 'alive') this.firstStep('spar');
+    // What this fight paid, so the result screen can show it as rewards instead of a sentence.
+    B.gain = { xp: Math.max(0, xpTotal(p) - xp0), coins: Math.max(0, S.coins - c0), lvl: p.lvl > lvl0 ? p.lvl : 0, first: S.first?.got?.i === FIRST_STEPS.length && S.first.done === this.now ? S.first.got : null };
     B.result = txt; this.say(txt, 8000);
     p.rivals = p.rivals || [];
     if (p.status !== 'alive') { this.ev('battle', p, { win, kind: B.kind, live: true, vs: { name: o.name, sp: o.sp, lvl: o.lvl, keeper: B.keeper?.name }, died: true }); return; }
@@ -620,6 +658,46 @@ export class Game {
     p.care.fierce += 2; p.bold = clamp(p.bold + 1); this.gainP(3);
     this.ev('battle', p, { win, kind: B.kind, live: !!B.live, ai: !!B.keeper && !B.pvp && !B.live, vs: { name: o.name, sp: o.sp, lvl: o.lvl, keeper: B.keeper?.name }, turns: B.turn - 1, quit, hp: B.me?.hp, max: B.me?.max, wounds: B.me?.wounds, lvl: B.me?.lvl, rival: !!B.rival });
   }
+  /** A friendly spar between friends: nobody is hurt, it never counts toward records or leaderboards,
+   *  and only the first FRIEND_XP_SPARS each day give a little XP (so two accounts can't farm it). */
+  friendEnd(p: Pet, win: boolean, B: any, vs: string) {
+    const S = this.S, d = this.today();
+    if (S.fsparDay !== d) { S.fsparDay = d; S.fsparN = 0; }
+    S.fsparN = (S.fsparN || 0) + 1;
+    B.over = win ? 'win' : 'lose'; B.soft = true;
+    let txt = win ? `${p.name} wins the friendly spar!` : `${vs} wins this one. Nobody gets hurt in a friendly spar.`;
+    if (S.fsparN <= FRIEND_XP_SPARS) { const xp = win ? 10 + B.opp.lvl : 6; this.addXp(p, xp, SPAR_CAP); txt += ` +${xp} XP.`; }
+    else txt += ` (XP from friendly spars is used up for today. They're still for fun.)`;
+    p.mood = clamp(p.mood + (win ? 6 : 2)); p.trust = clamp(p.trust + 1); this.gainP(1);
+    this.mem(p, `${win ? 'Won' : 'Lost'} a friendly spar against ${vs}.`);
+    this.log(`Friendly spar with ${vs}: ${win ? 'you won' : 'you lost'}.`);
+    B.result = txt; this.say(txt, 8000);
+    this.ev('battle', p, { win, kind: 'friend', live: true, vs: { name: B.opp.name, sp: B.opp.sp, lvl: B.opp.lvl, keeper: B.keeper?.name }, turns: B.turn - 1 });
+  }
+  /* ---- friends (codes are looked up by the server; these only change this player's own list) ---- */
+  friendAdd(id: string, name: string, quiet = false): boolean {
+    const S = this.S; S.friends = S.friends || [];
+    const f = S.friends.find((x: any) => x.id === id);
+    if (f) { f.name = cleanName(name, f.name || 'Keeper'); return false; }
+    S.friends.unshift({ id, name: cleanName(name, 'Keeper'), at: this.now });
+    if (!quiet) this.log(`You and ${cleanName(name, 'Keeper')} are now friends.`);
+    this.prog('friend');
+    return true;
+  }
+  friendRemove(id: string) { const S = this.S; S.friends = (S.friends || []).filter((x: any) => x.id !== id); }
+  /** One free daily gift per friend. The sender spends nothing; the receiver gets a treat, capped per day. */
+  gift(id: string) {
+    const S = this.S, f = (S.friends || []).find((x: any) => x.id === id);
+    if (!f) return void this.say('You can only send gifts to friends.');
+    const d = this.today();
+    if (!S.gifts || S.gifts.day !== d) S.gifts = { day: d, sent: [], got: S.gifts?.day === d ? S.gifts.got : 0 };
+    if (S.gifts.sent.includes(id)) return void this.say(`You already sent ${f.name} a gift today.`);
+    S.gifts.sent.push(id);
+    this.inbox.push({ userId: id, kind: 'fgift', data: { from: S.name || 'A friend', fromId: this.ctx.uid || null } });
+    this.gainP(1); this.prog('gift');
+    this.say(`Gift sent to ${f.name}!`, 4000);
+  }
+
   leaveBattle(forfeit: boolean) {
     const S = this.S, B = S.battle, p = B && allPets(S).find(x => x.id === B.petId);
     if (forfeit && B && !B.over && !B.live && p) { this.catchUp(); if (!B.over) this.fightEnd(p, false, B, true); return; }
@@ -628,7 +706,7 @@ export class Game {
   /* ---- live fights: the server's fight room calls these on each player's state ---- */
   liveStart(roomId: string, oppView: any, kind = 'ranked') {
     const S = this.S, p = S.pet; if (!p) return;
-    p.energy = Math.max(0, p.energy - 20); S.battle = { live: roomId, kind, blood: kind === 'tourney', petId: p.id, startedAt: this.now, keeper: { name: oppView.keeper }, opp: oppView.pet };
+    p.energy = Math.max(0, p.energy - (kind === 'friend' ? 10 : 20)); S.battle = { live: roomId, kind, blood: kind === 'tourney', petId: p.id, startedAt: this.now, keeper: { name: oppView.keeper }, opp: oppView.pet };
   }
   liveEnd(roomId: string, r: { win: boolean; me: any; opp: any; keeper: any; turns: number; quit?: boolean; protected?: boolean; underdog?: boolean; oppDied?: boolean; oppSaved?: boolean }) {
     const S = this.S, B = S.battle; if (!B || B.live !== roomId) return;
@@ -659,6 +737,20 @@ export class Game {
       } else if (it.kind === 'refund') {
         const c = Math.min(S.coins, d.coins || 0); S.coins -= c;
         this.log(`A coin pack was refunded, so ${c} coins were taken back.`);
+      } else if (it.kind === 'friend_add') {
+        if (d.id && this.friendAdd(d.id, d.name)) this.say(`${cleanName(d.name, 'A keeper')} added you as a friend.`, 5000);
+      } else if (it.kind === 'friend_remove') {
+        if (d.id) this.friendRemove(d.id);
+      } else if (it.kind === 'fgift') {
+        if (!(S.friends || []).some((x: any) => x.id === d.fromId)) continue; // unfriended since: no gift
+        const day = this.today();
+        if (!S.gifts || S.gifts.day !== day) S.gifts = { day, sent: [], got: 0 };
+        if (S.gifts.got >= GIFTS_PER_DAY) { this.log(`${d.from} sent a gift, but you've had ${GIFTS_PER_DAY} today. Thank them anyway!`); continue; }
+        S.gifts.got++;
+        const food = FOODS[(Math.random() * FOODS.length) | 0];
+        S.inv[food] = (S.inv[food] || 0) + 2; S.inv.Water = (S.inv.Water || 0) + 1; S.coins += GIFT_COINS;
+        this.log(`${d.from} sent you a gift: 2 ${food}, 1 Water and ${GIFT_COINS} coins.`);
+        this.say(`Gift from ${d.from}!`, 5000);
       } else if (it.kind === 'gift') {
         S.coins += d.coins || 0; this.log(d.note || `You received ${d.coins} coins.`);
       }
@@ -699,6 +791,7 @@ export class Game {
         const sp = SPECIES.includes(a.sp) ? a.sp : 'ember';
         const n = cleanName(a.name, 'Pip');
         S.pet = newPet(n, sp, this.now); this.log(`${n} the ${SP[sp as Sp].n} hatched.`); this.say('*squeak*… mama?', 5000);
+        if (!S.first && !S.roster.length && !S.graves.length) S.first = { i: 0, at: this.now };
         this.ev('hatch', S.pet, { starter: true, sp });
         return;
       }
@@ -778,14 +871,15 @@ export class Game {
         if (p.thirst > 95) return void this.say(`${p.name} splashes the water away.`);
         if (!(S.inv.Water > 0)) return void this.say('Out of water. Forage, claim your daily supplies, or buy some.');
         S.inv.Water--; this.prog('water'); if (p.thirst < 70) { p.trust = clamp(p.trust + 1); p.care.gentle += 1; }
-        p.thirst = clamp(p.thirst + 35); p.mood = clamp(p.mood + 2); this.say(pick(['*slurp slurp*', 'Ahh, cold!', '*happy splashing*'])); this.gainP(1); return;
+        p.thirst = clamp(p.thirst + 35); p.mood = clamp(p.mood + 2); this.say(pick(['*slurp slurp*', 'Ahh, cold!', '*happy splashing*'])); this.gainP(1); this.addXp(p, CARE_XP.water); return;
       }
       case 'play': {
         if (p.energy < 10) return void this.say(`${p.name} is too tired to play.`);
         p.energy -= 10; this.prog('play'); gainStat(p, 'foc', 0.34); p.mood = clamp(p.mood + 20); p.play = clamp(p.play + 2); p.bold = clamp(p.bold - 0.5); p.care.gentle += 1; p.trust = clamp(p.trust + 0.5); this.addXp(p, 2);
-        this.say(pick(['Again! Again!', '*bounces around*', 'Catch me!'])); this.gainP(1); return;
+        this.say(pick(['Again! Again!', '*bounces around*', 'Catch me!'])); this.gainP(1); this.firstStep('play'); return;
       }
       case 'clean': {
+        if (p.clean < 80) this.addXp(p, CARE_XP.clean);
         p.clean = 100; this.prog('clean'); p.mood = clamp(p.mood + (p.play > 65 ? -2 : 5)); p.care.gentle += 0.5;
         this.say(p.play > 65 ? 'Hey! I was having fun being muddy.' : '*sparkles* Much better.'); this.gainP(1); return;
       }
@@ -817,6 +911,11 @@ export class Game {
       }
       case 'forage': return void this.forageAt(String(a.region));
       case 'breedopen': return void this.openBreeding();
+      case 'gift': return void this.gift(String(a.id || ''));
+      case 'unfriend': {
+        const id = String(a.id || ''); if (!(S.friends || []).some((x: any) => x.id === id)) return;
+        this.friendRemove(id); this.inbox.push({ userId: id, kind: 'friend_remove', data: { id: this.ctx.uid } }); return void this.say('Friend removed.');
+      }
       case 'stud': {
         if (p.lvl < BREED_LVL) return;
         p.stud = !!a.on; this.say(p.stud ? `${p.name} is now open to breed with other players. You earn ${STUD_REWARD} coins each time.` : `${p.name} is no longer open for breeding.`); return;
