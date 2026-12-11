@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Kinorix stats</title>
+<style>
+:root{--bg:#0f1117;--card:#171a22;--line:#262b36;--ink:#e8eaf0;--dim:#8b93a5;--acc:#5b8cff;--good:#3fb97f;--warn:#e0a33a;--bad:#e5605b}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:980px;margin:0 auto;padding:20px 16px 60px}h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:28px 0 10px}
+.dim{color:var(--dim);font-size:13px}.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}button{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;cursor:pointer}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.tile b{display:block;font-size:26px;font-variant-numeric:tabular-nums}.tile span{color:var(--dim);font-size:13px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th{color:var(--dim);font-weight:600;font-size:13px}td.n,th.n{text-align:right}tr:last-child td{border-bottom:0}
+.fun{display:grid;grid-template-columns:200px 1fr 90px;gap:6px 10px;align-items:center}.fun .track{background:var(--line);border-radius:6px;height:14px;overflow:hidden}.fun .fill{height:100%;background:var(--acc);border-radius:6px}.fun .v{text-align:right;font-variant-numeric:tabular-nums}
+.err{color:var(--bad)}.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+@media(max-width:560px){.fun{grid-template-columns:130px 1fr 70px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Kinorix stats</h1>
+<div class="dim">Private page. Numbers come from the game's own event log. Players who joined before analytics was added count as active players, but not in sign-ups or return rates.</div>
+<form class="bar" id="f">
+  <input id="key" type="password" placeholder="Admin key" autocomplete="current-password" size="22">
+  <select id="days"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select>
+  <button>Load</button><span id="msg" class="dim"></span>
+</form>
+<div id="out"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const p = v => v == null ? '–' : v + '%';
+const usd = c => '$' + (c / 100).toFixed(2);
+// Rough targets from the testers plan: day 1 return 35%+, day 7 return 15%+.
+const tone = (v, good, ok) => v == null ? '' : v >= good ? 'good' : v >= ok ? 'warn' : 'bad';
+$('key').value = localStorage.getItem('kinorix-admin-key') || '';
+$('f').onsubmit = e => { e.preventDefault(); load(); };
+async function load() {
+  $('msg').textContent = 'Loading…';
+  localStorage.setItem('kinorix-admin-key', $('key').value);
+  try {
+    const r = await fetch('/api/admin/stats?days=' + $('days').value, { headers: { 'x-admin-key': $('key').value } });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.status);
+    $('msg').textContent = 'Updated ' + new Date(d.now).toLocaleString();
+    render(d);
+  } catch (e) { $('msg').innerHTML = '<span class="err">' + esc(e.message) + '</span>'; }
+}
+function render(d) {
+  const R = d.retention, M = d.money;
+  const tile = (v, label, cls = '') => `<div class="tile"><b class="${cls}">${v}</b><span>${label}</span></div>`;
+  let h = `<div class="tiles">
+    ${tile(d.signups, 'New sign-ups')}
+    ${tile(d.activeToday, 'Active today (UTC)')}
+    ${tile(d.active7, 'Active last 7 days')}
+    ${tile(p(R.d1.pct), `Came back day 1 (of ${R.d1.eligible})`, tone(R.d1.pct, 35, 25))}
+    ${tile(p(R.d7.pct), `Came back day 7 (of ${R.d7.eligible})`, tone(R.d7.pct, 15, 8))}
+    ${tile(usd(M.paidCents), `${M.purchases} live purchases, ${M.buyers} buyers`)}
+  </div>`;
+  const top = Math.max(1, d.funnel[0].n);
+  h += `<h2>New player funnel</h2><div class="fun">${d.funnel.map(s => `<div>${esc(s.label)}</div><div class="track"><div class="fill" style="width:${(100 * s.n / top).toFixed(1)}%"></div></div><div class="v">${s.n} · ${p(s.pct)}</div>`).join('')}</div>
+  <p class="dim">Day 1 and day 7 count only players old enough to have had that day. Day 30: ${p(R.d30.pct)} of ${R.d30.eligible}. Teens among sign-ups: ${d.teens}.</p>`;
+  h += `<h2>Where players came from</h2><table><tr><th>Source</th><th class="n">Sign-ups</th><th class="n">Hatched</th><th class="n">Day 1</th><th class="n">Day 7</th><th class="n">Buyers</th></tr>
+    ${d.sources.map(s => `<tr><td>${esc(s.src)}</td><td class="n">${s.signups}</td><td class="n">${p(s.hatched)}</td><td class="n">${p(s.d1)}</td><td class="n">${p(s.d7)}</td><td class="n">${s.buyers}</td></tr>`).join('') || '<tr><td colspan="6" class="dim">No sign-ups yet in this window.</td></tr>'}</table>
+    <p class="dim">Tag links like playkinorix.com/?src=reddit to tell channels apart.</p>`;
+  const S = d.sharing;
+  h += `<h2>Sharing and money</h2><table><tr><th>What</th><th class="n">Times</th><th class="n">Players</th></tr>
+    <tr><td>Shared an invite link</td><td class="n">${S.invite_share.times}</td><td class="n">${S.invite_share.players}</td></tr>
+    <tr><td>Copied a friend code</td><td class="n">${S.invite_copy.times}</td><td class="n">${S.invite_copy.players}</td></tr>
+    <tr><td>Saved a Kino photo</td><td class="n">${S.photo.times}</td><td class="n">${S.photo.players}</td></tr>
+    <tr><td>Clicked to Discord</td><td class="n">${S.discord_click.times}</td><td class="n">${S.discord_click.players}</td></tr>
+    <tr><td>Installed to home screen</td><td class="n">${S.install.times}</td><td class="n">${S.install.players}</td></tr>
+    <tr><td>Saw the coin packs</td><td class="n">–</td><td class="n">${M.storeViewers}</td></tr>
+    <tr><td>Tapped a coin pack</td><td class="n">–</td><td class="n">${M.packTappers}</td></tr>
+    <tr><td>Started a checkout</td><td class="n">${M.checkouts}</td><td class="n">–</td></tr>
+    <tr><td>Refunds and disputes</td><td class="n">${M.refunded}</td><td class="n">–</td></tr>
+    <tr><td>Test-mode purchases (not counted)</td><td class="n">${M.testPurchases}</td><td class="n">–</td></tr></table>`;
+  h += `<h2>By day (UTC)</h2><table><tr><th>Day</th><th class="n">Sign-ups</th><th class="n">Active players</th></tr>${d.daily.map(r => `<tr><td>${r.day}</td><td class="n">${r.signups}</td><td class="n">${r.active}</td></tr>`).join('')}</table>`;
+  $('out').innerHTML = h;
+}
+if ($('key').value) load();
+</script>
+</body>
+</html>

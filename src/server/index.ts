@@ -14,6 +14,8 @@ import { initTournament, enter as tEnter, withdraw as tWithdraw, ready as tReady
 import { publicKeeper } from '../game/profile.js';
 import { makeStripe, payInfo, createCheckout, handleWebhook, checkReturn, type PayDeps } from './pay.js';
 import { boards } from './boards.js';
+import { cleanSrc, cleanTrackData, TRACK, STAT_TYPES, markActive, markFirst, computeStats } from './analytics.js';
+import crypto from 'node:crypto';
 import { initFriends, friendsView, addByCode, resetCode, ping as fPing, challenge as fChallenge, accept as fAccept, decline as fDecline, cancel as fCancel } from './friends.js';
 import { initArena, dropStaleLive, fightView, queueView, joinQueue, leaveQueue, pollQueue, liveMove, liveQuit, liveView, rooms } from './arena.js';
 
@@ -27,6 +29,8 @@ const DEV = !SUPABASE_URL || !SERVICE_KEY;
 const FOUNDING_UNTIL = process.env.FOUNDING_TESTER_UNTIL ? (Number(process.env.FOUNDING_TESTER_UNTIL) || Date.parse(process.env.FOUNDING_TESTER_UNTIL)) : undefined;
 const TEST_TOOLS = process.env.ALLOW_TEST_TOOLS === '1' || DEV;
 const WEB_DIR = path.resolve(process.env.WEB_DIR || 'dist/web');
+// Password for the stats page (/stats.html). Without it the stats are off (except in local dev).
+const ADMIN_KEY = process.env.ADMIN_KEY || '';
 
 const store: Store = DEV ? new MemoryStore() : new SupabaseStore(SUPABASE_URL, SERVICE_KEY);
 const STRIPE_KEY = process.env.STRIPE_SECRET_KEY || '';
@@ -116,6 +120,7 @@ async function run(uid: string, fn: (g: Game) => Promise<void> | void, need: { s
 
       await fn(g);
       awardHonors(g); // badges and ribbons for whatever just happened
+      markActive(g); // analytics: daily active + day-N returns
       S.act = g.now;
 
       // Epitaphs for pets that died during this action.
@@ -212,6 +217,17 @@ const server = http.createServer(async (req, res) => {
       const b = await boards(store, ch?.value).catch(e => { console.error('[boards]', e.message); return null; });
       return send(res, 200, { boards: b });
     }
+    if (url === '/api/admin/stats' && req.method === 'GET') {
+      // Karl's stats page. Needs the ADMIN_KEY sent as a header, compared in constant time.
+      const got = Buffer.from(String(req.headers['x-admin-key'] || '')), want = Buffer.from(ADMIN_KEY);
+      const okKey = DEV || (ADMIN_KEY.length >= 12 && got.length === want.length && crypto.timingSafeEqual(got, want));
+      if (limited('admin', 0.5, 5)) return send(res, 429, { error: 'Slow down a little.' });
+      if (!okKey) return send(res, ADMIN_KEY ? 403 : 404, { error: ADMIN_KEY ? 'Wrong key.' : 'Stats are off. Set ADMIN_KEY (12+ characters) on the server.' });
+      const days = Math.min(90, Math.max(1, Math.round(+(new URL(req.url || '/', 'http://x').searchParams.get('days') || 30)) || 30));
+      const now = Date.now(), since = new Date(now - (days + 1) * 864e5).toISOString();
+      const [evs, buys] = await Promise.all([store.eventsSince(STAT_TYPES, since), store.purchasesAll(since)]);
+      return send(res, 200, computeStats(evs, buys, now, days), { 'cache-control': 'no-store' });
+    }
     if (url === '/api/config') return send(res, 200, { dev: DEV, testTools: TEST_TOOLS, supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY, hcaptchaSiteKey: HCAPTCHA_SITE_KEY, ai: aiEnabled() });
 
     const uid = await userFrom(req);
@@ -228,7 +244,13 @@ const server = http.createServer(async (req, res) => {
       if (!ACTIONS.has(k)) return send(res, 400, { error: 'Unknown action.' });
       const named = { [k]: (g: Game) => {
         if (k !== 'setup' && !g.S.ageOk) return void g.say('Finish sign-up first.');
+        const was = g.S.ageOk;
         g.act(k, body.a || {});
+        if (k === 'setup' && !was && g.S.ageOk) {
+          g.S.src = cleanSrc(body.a?.src);
+          g.ev('signup', null, { src: g.S.src, teen: !!g.S.teenUntil });
+        }
+        markFirst(g, k);
       } }[k];
       const o = await run(uid, named, { studs: k === 'breedopen' });
       return send(res, 200, reply(o, uid));
@@ -297,6 +319,13 @@ const server = http.createServer(async (req, res) => {
       profCache.set(id, { at: Date.now(), v }); if (profCache.size > 500) profCache.delete(profCache.keys().next().value!);
       return send(res, 200, { keeper: v, mine: id === uid });
     }
+    if (url === '/api/track' && req.method === 'POST') {
+      // Small things only the browser sees (shares, Discord clicks). Whitelisted names, no free text.
+      const body = await readJson(req), name = String(body.e || '');
+      if (!TRACK.has(name) || limited('trk:' + uid, 0.5, 10)) return send(res, 200, { ok: false });
+      await store.logEvents([{ user_id: uid, pet_id: null, type: name, data: cleanTrackData(body.d) }]).catch(e => console.error('[track]', e.message));
+      return send(res, 200, { ok: true });
+    }
     if (url === '/api/pay' && req.method === 'GET') {
       const loaded = await store.load(uid);
       return send(res, 200, await payInfo(pay, uid, loaded?.state || freshState(), await isGuest(req)));
@@ -307,6 +336,7 @@ const server = http.createServer(async (req, res) => {
       if (k === 'checkout') {
         const loaded = await store.load(uid);
         const r = await createCheckout(pay, uid, loaded?.state || freshState(), { pack: String(body.pack || ''), parentOk: body.parentOk === true, guest: await isGuest(req), baseUrl: baseUrl(req) });
+        if (!r.error) store.logEvents([{ user_id: uid, pet_id: null, type: 'checkout', data: { pack: String(body.pack || '').slice(0, 16) } }]).catch(e => console.error('[track]', e.message));
         return send(res, r.error ? 400 : 200, r);
       }
       if (k === 'return') {

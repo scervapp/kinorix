@@ -53,6 +53,13 @@ async function api(path, body, retried = false) {
   if (d.msg) say(d.msg, d.msgMs);
   return d;
 }
+/** Analytics for things only the browser sees (shares, Discord clicks). Fire and forget: never blocks or toasts. */
+const TRACKED = new Set();
+function track(e, d = {}, once = false) {
+  if (!S || !S.ageOk || (once && TRACKED.has(e))) return;
+  TRACKED.add(e);
+  freshToken().then(() => fetch('/api/track', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + TOKEN }, body: JSON.stringify({ e, d }), keepalive: true })).catch(() => {});
+}
 let LASTTAP = null;
 async function act(k, a = {}) {
   if (busy && k !== 'move') return;
@@ -263,7 +270,7 @@ function showSetup() {
     e.preventDefault();
     const by = +$('by').value, bm = +$('bm').value, d = new Date(), age = d.getFullYear() - by - (d.getMonth() + 1 < bm ? 1 : 0);
     if (by && bm && age < 13) { localStorage.setItem('kinorix-age-no', String(Date.now())); return showSetup(); }
-    await act('setup', { by, bm, terms: $('terms').checked, name: $('kname').value, tzOff: new Date().getTimezoneOffset() }); if (S.ageOk) start();
+    await act('setup', { by, bm, terms: $('terms').checked, name: $('kname').value, tzOff: new Date().getTimezoneOffset(), src: localStorage.getItem('kinorix-src') || 'direct' }); if (S.ageOk) start();
   };
 }
 async function start() {
@@ -322,6 +329,7 @@ async function loadPay() {
 }
 function choosePack(id) {
   if (id === 'cancel') { PAYSEL = ''; return renderCoins(); }
+  track('pack_tap', { pack: id });
   if (PAY?.teen && PAYSEL !== id) { PAYSEL = id; return renderCoins(); }
   return checkout(id, PAY?.teen ? $('parentok')?.checked === true : false);
 }
@@ -330,6 +338,12 @@ async function checkout(pack, parentOk) {
   try { const d = await api('pay', { k: 'checkout', pack, parentOk }); if (d.url) { location.href = d.url; return; } }
   catch { /* toast shown */ } finally { PAYBUSY = false; }
   renderCoins();
+}
+let storeSeen = false;
+function watchStore(el) { // analytics: the coin packs scrolled into view (once per visit)
+  if (storeSeen || typeof IntersectionObserver === 'undefined') return; storeSeen = true;
+  const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { io.disconnect(); track('store_view', {}, true); } }, { threshold: 0.4 });
+  io.observe(el);
 }
 function renderCoins() {
   const el = $('coins'); if (!el) return;
@@ -343,6 +357,7 @@ function renderCoins() {
   if (sel) body += `<div class="tbox warn"><b>Parent or guardian: ${sel.coins.toLocaleString()} coins for ${usd(sel.cents)}</b><p class="note">Kinorix coins are used inside the game only. They have no cash value. There are no random prize boxes.</p><label style="display:flex;gap:10px;align-items:flex-start;margin:10px 0"><input type="checkbox" id="parentok"> <span>I am this player's parent or guardian and I approve this purchase.</span></label><div class="actions"><button class="btn" data-pack="${sel.id}" ${PAYBUSY ? 'disabled' : ''}>Continue to payment</button><button class="btn alt" data-pack="cancel">Cancel</button></div></div>`;
   body += `<p class="note">Secure payment by Stripe. Coins arrive right after payment.${PAY.testMode ? ' <b>Test mode:</b> use card 4242 4242 4242 4242, any future date, any CVC. No real money moves.' : ''}</p>`;
   el.innerHTML = `<h2>Coin packs</h2>${body}`;
+  watchStore(el);
   const f = $('saveacct');
   if (f) f.onsubmit = async e => {
     e.preventDefault(); if (!sb) return;
@@ -928,6 +943,7 @@ async function friendClick(k, id) {
   if (k === 'goto') { setTab('more'); loadFriends(true); $('friends')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (k === 'view') { FROPEN = FROPEN === id ? '' : id; FRDEL = ''; return renderFriends(); }
   if (k === 'copy' || k === 'share') {
+    track(k === 'copy' ? 'invite_copy' : 'invite_share');
     const url = `${location.origin}/?friend=${encodeURIComponent(FR.code.replace('-', ''))}`;
     const text = `Be my friend on Kinorix! My friend code is ${FR.code}.`;
     if (k === 'share' && navigator.share) { navigator.share({ title: 'Kinorix', text, url }).catch(() => {}); return; }
@@ -955,7 +971,7 @@ document.addEventListener('click', async e => {
   if (d.tab) { setTab(d.tab); if (d.to) $(d.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (d.fr) return friendClick(d.fr, d.id || '');
   if (d.ui === 'closeup-x') { $('closeup')?.remove(); return; }
-  if (d.ui === 'snap') { snapKino(); return; }
+  if (d.ui === 'snap') { track('photo'); snapKino(); return; }
   if (d.fight === 'queue' || d.act === 'spar' || d.ui === 'forage' || d.act === 'switch' || (d.switch != null && !d.stay)) setTab('home');
   if (d.pick) { pickSp = d.pick; document.querySelectorAll('.pick').forEach(x => x.setAttribute('aria-pressed', x.dataset.pick === pickSp)); sceneKey = ''; renderScreen(); return; }
   if (d.ui) {
@@ -1023,11 +1039,23 @@ audio.mountSettings($('soundSettings'));
 /* install to home screen */
 let deferred = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('installBtn').hidden = false; });
-$('installBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('installBtn').hidden = true; });
+$('installBtn').addEventListener('click', async () => { if (!deferred) return; track('install'); deferred.prompt(); await deferred.userChoice; deferred = null; $('installBtn').hidden = true; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
 
 press.init({ sound: () => audio.press(), hapticsOn: () => audio.hapticsOn() });
 keeper.init({ act, now, state: () => S, sound: k => audio.keeper(k), fx: () => {}, get: id => api('keeper', { id }), still: k => kinoStill(k), kind: k => speciesName(k), myId: () => 'me' });
+{ // Analytics: where this player first came from (?src=reddit, utm_source, a friend link, or the referring site).
+  const u = new URL(location.href), q = u.searchParams;
+  if (!localStorage.getItem('kinorix-src')) {
+    let src = q.get('src') || q.get('utm_source') || (q.get('friend') ? 'friend' : '');
+    if (!src && document.referrer) { try { const h = new URL(document.referrer).hostname; if (h && h !== location.hostname) src = h; } catch { /* bad referrer */ } }
+    localStorage.setItem('kinorix-src', (src || 'direct').slice(0, 40));
+  }
+  let tidy = false;
+  for (const k of ['src', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content']) if (q.has(k)) { q.delete(k); tidy = true; }
+  if (tidy) history.replaceState(null, '', u.pathname + u.search + u.hash);
+}
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('a[href*="discord.gg"]')) track('discord_click'); }, true);
 { // ?friend=CODE invite links: remember the code through sign-up, then add the friend once in the game.
   const u = new URL(location.href), fc = u.searchParams.get('friend');
   if (fc) { localStorage.setItem('kinorix-friend', fc.slice(0, 12)); u.searchParams.delete('friend'); history.replaceState(null, '', u.pathname + u.search + u.hash); }

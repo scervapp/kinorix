@@ -28,6 +28,10 @@ export interface Store {
   /** Every published Kino (alive or not), newest first, for leaderboards. */
   allPublic(limit: number): Promise<PubPet[]>;
   logEvents(rows: { user_id: string; pet_id: string | null; type: string; data: any }[]): Promise<void>;
+  /** Analytics: logged events of these types since `since` (ISO time), oldest first. */
+  eventsSince(types: string[], since: string): Promise<{ user_id: string; type: string; data: any; created_at: string }[]>;
+  /** Analytics: every real-money purchase row created since `since` (ISO time). */
+  purchasesAll(since: string): Promise<Purchase[]>;
   ledger(rows: { user_id: string; delta: number; balance: number; reason: string }[]): Promise<void>;
   snapshot(uid: string, state: any, version: number): Promise<void>;
   /** Shared records (tournament, champion). put saves only if the stored version equals `version` (0 = new). */
@@ -100,6 +104,18 @@ export class SupabaseStore implements Store {
     return this.ok(r, 'allPublic') as PubPet[];
   }
   async logEvents(rows: any[]) { if (rows.length) this.ok(await this.db.from('event_log').insert(rows), 'events'); }
+  async eventsSince(types: string[], since: string) {
+    // Paged: Supabase returns at most 1000 rows per request. Capped so a stats page can never run away.
+    const out: any[] = [];
+    for (let at = 0; at < 300000; at += 1000) {
+      const r = await this.db.from('event_log').select('user_id, type, data, created_at').in('type', types).gte('created_at', since).order('id', { ascending: true }).range(at, at + 999);
+      const rows = this.ok(r, 'eventsSince') as any[];
+      out.push(...rows);
+      if (rows.length < 1000) break;
+    }
+    return out;
+  }
+  async purchasesAll(since: string) { return this.ok(await this.db.from('purchases').select('*').gte('created_at', since), 'purchasesAll') as Purchase[]; }
   async ledger(rows: any[]) { if (rows.length) this.ok(await this.db.from('coin_ledger').insert(rows), 'ledger'); }
   async snapshot(uid: string, state: any, version: number) { this.ok(await this.db.from('state_history').insert({ user_id: uid, state, version }), 'snapshot'); }
   async kvGet(key: string) {
@@ -155,7 +171,9 @@ export class MemoryStore implements Store {
   async petsByOwners(uids: string[]) { const set = new Set(uids); return Object.values(this.d.pets).filter(p => set.has(p.owner_id)); }
   async studs(uid: string, limit: number) { return Object.values(this.d.pets).filter(p => p.alive && p.stud && p.owner_id !== uid).slice(0, limit); }
   async allPublic(limit: number) { return Object.values(this.d.pets).slice(0, limit); }
-  async logEvents(rows: any[]) { this.d.events.push(...rows.map(r => ({ ...r, created_at: new Date().toISOString() }))); this.flush(); }
+  async logEvents(rows: any[]) { this.d.events.push(...rows.map(r => ({ ...r, created_at: r.created_at || new Date().toISOString() }))); this.flush(); }
+  async eventsSince(types: string[], since: string) { const t = new Set(types); return this.d.events.filter(e => t.has(e.type) && e.created_at >= since); }
+  async purchasesAll(since: string) { return Object.values(this.buys).filter(r => r.created_at! >= since); }
   async ledger(rows: any[]) { this.d.ledger.push(...rows); this.flush(); }
   async kvGet(key: string) { const kv = ((this.d as any).kv ||= {}); return kv[key] ? structuredClone(kv[key]) : null; }
   async kvPut(key: string, value: any, version: number) {
