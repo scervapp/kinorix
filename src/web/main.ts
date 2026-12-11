@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { SP, EL, ROLE, REG, POW, ELD, FOODS, QDEF, CGOAL, CMIL, SHOP, GENES, UNL, GLABEL, BEATS, BREED_LVL, SPAR_CAP, MAX_LVL, STUD_FEE, STUD_REWARD, FREE_CHAT_PER_DAY, need, powKey } from '../game/data';
 import { Game, FIRST_STEPS, FIRST_GIFT, inDen, HEARTS, heartsOf, nextHeartAt, RATION_MS, RATION_TO, speciesName, plevel, slots, living, allPets, expr, eggHints, dayKey, wakeCost } from '../game/engine';
 import { petSvg, eggSvg, backdrop, stagePhoto, stateFilter, fightPhoto, kinoMedia, kinoStill, MEDIA_V, upgrade3D, grab3D, reuse3D } from './art';
-import { closeupRibbons, rackSvg, fightRibbons, badgeShelf, newHonors } from './honors';
+import { closeupRibbons, rackSvg, fightRibbons, badgeShelf, announceHonors } from './honors';
 import { audio } from './audio';
 import { ic, iconize } from './icons';
 import * as fx from './fx';
@@ -804,7 +804,7 @@ function recLine(p) {
 async function snapKino() {
   const p = S.pet; if (!p) return;
   const st = gst(p), F = "Oxanium,Inter,Arial,sans-serif";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 400 500"><image href="${kinoStill(p)}" x="0" y="0" width="400" height="400" preserveAspectRatio="xMidYMax slice"${stateFilter(st) ? ` style="filter:${stateFilter(st)}"` : ''}/><rect y="400" width="400" height="100" fill="#36194a"/><text x="24" y="440" font-family="${F}" font-weight="700" font-size="26" fill="#fff">${esc(p.name)}</text><text x="24" y="468" font-family="${F}" font-size="14" fill="#e6d6f2">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · ${p.wins}–${p.losses}</text>${recLine(p) ? `<text x="24" y="489" font-family="${F}" font-size="12" fill="#c9b3dc">${esc(recLine(p))}</text>` : ''}${rackSvg(p, 376, 424)}<text x="376" y="476" text-anchor="end" font-family="${F}" font-weight="700" font-size="16" fill="#ffc83d">Kinorix</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 400 500"><image href="${kinoStill(p)}" x="0" y="0" width="400" height="400" preserveAspectRatio="xMidYMax slice"${stateFilter(st) ? ` style="filter:${stateFilter(st)}"` : ''}/><rect y="400" width="400" height="100" fill="#0F1115"/><rect y="400" width="400" height="1.5" fill="#FFB23F" opacity=".7"/><text x="24" y="440" font-family="${F}" font-weight="700" font-size="26" fill="#fff">${esc(p.name)}</text><text x="24" y="468" font-family="${F}" font-size="14" fill="#C9D0D8">${esc(speciesName(p))} · ${EL[p.sp]} · Level ${p.lvl} · ${p.wins}–${p.losses}</text>${recLine(p) ? `<text x="24" y="489" font-family="${F}" font-size="12" fill="#9AA3AE">${esc(recLine(p))}</text>` : ''}${rackSvg(p, 376, 418)}<text x="376" y="476" text-anchor="end" font-family="${F}" font-weight="700" font-size="16" fill="#FFB23F" letter-spacing="2">KINORIX</text></svg>`;
   // A picture drawn from an SVG can't load other files, so the Kino art goes in as data.
   let out = svg;
   for (const href of new Set([...svg.matchAll(/href="(\/art\/[^"]+)"/g)].map(m => m[1]))) {
@@ -847,7 +847,7 @@ function renderHud() {
     }
   }
 }
-function renderHonors() { const el = $('honors'); if (!el) return; const h = badgeShelf(S); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } if (!S.pet || HATCH || (S.first && !S.first.done)) return; newHonors(S).slice(0, 4).forEach((t, i) => setTimeout(() => toast(t), i * 1800)); }
+function renderHonors() { const el = $('honors'); if (!el) return; const h = badgeShelf(S); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } if (!S.pet || HATCH || (S.first && !S.first.done)) return; announceHonors(S, toast); }
 function render() { if (!S) return; watchLevel(); renderKinoBar(); renderScreen(); renderBelow(); renderSide(); renderTourney(); renderHud(); renderHonors(); renderInvite(); keeper.panel(S); keeper.renderSheet(S); keeper.watch(S, !!LVLUP || !!(B() && !B().over) || !!HATCH || !!(S.first && !S.first.done)); audio.watch(S, FIGHT, QUEUE); }
 const resetUi = () => { FOOD = TRAIN = REGPICK = BREED = false; };
 

@@ -403,6 +403,15 @@ export const audio = {
       setTimeout(() => { if (!ready()) return; if (v.over === 'win') { SFX.win(); setTimeout(() => voice(me.sp, me.stage, 'happy'), 1200); } else if (v.over === 'dead') { SFX.lose(); setTimeout(() => bell(T(), 40, 0.6), 1200); } else { SFX.lose(); setTimeout(() => voice(me.sp, me.stage, 'sad'), 1300); } }, revealIn + cloud + 2300);
     }
   },
+  // A badge or ribbon reveal: a short brass-like rise and a sparkle (or the 'honor' sample when the bank has one).
+  honor(big = false) {
+    if (!ready()) return;
+    if (sample(BANK.sfx[big ? 'honorBig' : 'honor'] || BANK.sfx.honor, { wet: 0.3 })) { buzz([20, 60, 20, 60, 80]); return; }
+    chime(T(), big ? [60, 67, 72, 76, 79, 84] : [67, 72, 76, 79], { gap: 0.11, type: 'sawtooth', vol: 0.07, dur: 0.9, wet: 0.45 });
+    chime(T(0.02), big ? [60, 67, 72, 76, 79, 84] : [67, 72, 76, 79], { gap: 0.11, vol: 0.14, dur: 1.1, wet: 0.45 });
+    for (let i = 0; i < 7; i++) tone(T(0.5 + i * 0.06), mtof(96 + pick([0, 4, 7, 12])), 0.35, { vol: 0.035, pan: rnd(-0.8, 0.8), wet: 0.5 });
+    buzz([20, 60, 20, 60, 80]);
+  },
   keeper(kind) { if (!ready()) return; SFX.levelup(); if (kind === 'rank') { setTimeout(() => SFX.buy(), 500); buzz([40, 60, 40, 60, 120]); } },
   lock() { if (ready()) SFX.lock(); },
   error() { if (ready()) SFX.error(); },
